@@ -192,7 +192,8 @@ export interface GameState {
   villageXp: number;
   skillsXp: Record<SkillId, number>;
   unlocks: string[];
-  research: { done: string[]; active: { id: string; progress: number } | null };
+  /** Abgeschlossene und laufende Forschungen (mehrere Plätze durch Forschung) */
+  research: { done: string[]; active: { id: string; progress: number }[] };
   orders: Order[];
   orderRefill: number[];
   goals: { daily: GoalSet; weekly: GoalSet; giftDay: string };

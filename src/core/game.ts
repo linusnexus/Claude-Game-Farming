@@ -5,6 +5,8 @@ import { generateWorld, type WorldMap } from './worldgen';
 import { buildOccupancy } from './placement';
 import { applyAction, type Action, type ActionResult } from './actions';
 import { simulate, type SimSummary } from './sim/tick';
+// Module, die Aktionen, Wirkungen und Simulationsschritte anmelden
+import './sim/research';
 
 export interface GameOptions {
   /** Besuchsmodus: keine Aktionen, nur Zuschauen */

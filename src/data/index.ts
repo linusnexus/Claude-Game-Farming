@@ -12,3 +12,4 @@ export * from './achievements';
 export * from './wishes';
 export * from './trees';
 export * from './validate';
+export * from './research';

@@ -77,7 +77,7 @@ export function newGame(opts: NewGameOptions): GameState {
     villageXp: 0,
     skillsXp,
     unlocks: [],
-    research: { done: [], active: null },
+    research: { done: [], active: [] },
     orders: [],
     orderRefill: [],
     goals: { daily: { key: '', goals: [] }, weekly: { key: '', goals: [] }, giftDay: '' },
