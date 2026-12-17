@@ -4,7 +4,7 @@
 // leuchtender Kristall. Das Rathaus wächst zur kleinen Burg mit blauen Turmdächern, der Markt bekommt bunte Stände.
 // Ursprung jedes Modells: Mitte des Grundrisses auf Bodenhöhe (höchster Geländepunkt darunter), Tür nach +z.
 // Alles steht auf einer Grundstücksplatte mit Stützmauer, die bis SKIRT in den Boden reicht (Hanglagen).
-import { BufferAttribute, Mesh, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { BufferAttribute, Color, Mesh, Vector3, type BufferGeometry, type Object3D } from 'three';
 import { hashString, mulberry32 } from '../../core/rng';
 import { TILE } from '../../core/worldgen';
 import { BUILDINGS } from '../../data/buildings';
@@ -72,6 +72,8 @@ export const SKIRT = 2.15;
 export const PLOT = 0.14;
 /** Oberkante des Ackerbodens eines Feldes */
 export const SOIL_Y = 0.24;
+/** Oberkante der Beet-Erde in der Platzmitte über der Platte: dort wurzelt die Dorflinde (der Wald setzt sie hin) */
+export const PLAZA_SOIL = 0.24;
 
 const YARD = 0xc6a77a;
 const YARD_STONE = 0xb7ae9e;
@@ -1645,6 +1647,209 @@ function statue(c: Ctx): void {
   if (lod === 0) k.cylinder(0.3, 1.52, 0.38, 0.12, 0.02, 0.1, 4, stone, { phase: Math.PI / 4 });
 }
 
+// ——— Dorfplatz ———
+
+/** Richtung (dx, dz) → Drehung, die örtlich +x dorthin dreht */
+const yawX = (dx: number, dz: number): number => Math.atan2(-dz, dx);
+/** Richtung (dx, dz) → Drehung, die örtlich +z dorthin dreht */
+const yawZ = (dx: number, dz: number): number => Math.atan2(dx, dz);
+
+/** Pflaster in Kreisringen um die Linde, ein Mosaikring ab Stufe 4 und ein Band aus hellen Randplatten */
+function plazaPaving(c: Ctx, half: number): void {
+  const { k, rand, tier } = c;
+  const inner = half - 0.32;
+  const mosaic = tier >= 4;
+  let ring = 0;
+  for (let r = 1.5; r < inner * Math.SQRT2 + 0.1; r += 0.23, ring++) {
+    const n = Math.max(12, Math.floor((Math.PI * 2 * r) / 0.25));
+    const len = (Math.PI * 2 * r) / n - 0.035;
+    const off = rand() * Math.PI * 2;
+    const accent = ring % 4 === 3;
+    for (let s = 0; s < n; s++) {
+      const a = off + (s / n) * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (Math.abs(x) > inner || Math.abs(z) > inner) continue;
+      let col = vary(pick(PAL.stone, rand), rand, 0.12);
+      if (accent) col = vary(PAL.stoneDark, rand, 0.1);
+      if (mosaic && ring === 2) col = vary(s % 2 ? PAL.stoneLight : tier >= 7 ? PAL.gold : PAL.cloth[(s >> 1) % 4], rand, 0.06).lerp(new Color(PAL.stone[1]), tier >= 7 ? 0.1 : 0.35);
+      const h = 0.026 + rand() * 0.016;
+      k.box(x, PLOT + h / 2, z, len, h, 0.19, col, { bottom: false, rotY: Math.PI / 2 - a + (rand() - 0.5) * 0.08 });
+    }
+  }
+  // helle Randplatten rund um den Platz
+  const band = half - 0.15;
+  eachWall(c.k, band * 2, band * 2, ({ len }) => {
+    let u = -len / 2;
+    while (u < len / 2 - 0.05) {
+      const w = Math.min(0.42 + rand() * 0.16, len / 2 - u);
+      k.box(u + w / 2, PLOT + 0.02, 0, w - 0.035, 0.04, 0.26, vary(PAL.stoneLight, rand, 0.07).multiplyScalar(0.94), { bottom: false });
+      u += w;
+    }
+  });
+  // Randsteine um die Bank
+  for (let s = 0; s < 22; s++) {
+    const a = (s / 22) * Math.PI * 2;
+    k.box(Math.cos(a) * 1.4, PLOT + 0.025, Math.sin(a) * 1.4, 0.36, 0.05, 0.12, vary(PAL.stoneLight, rand, 0.06), { bottom: false, rotY: Math.PI / 2 - a });
+  }
+}
+
+/** Steinbeet in der Platzmitte: Erde für die Linde, Blumen und Gras am Rand */
+function plazaBed(c: Ctx): void {
+  const { k, rand, tier, lod } = c;
+  const soilTop = PLOT + PLAZA_SOIL;
+  k.cylinder(0, PLOT, 0, 0.72, 0.72, PLAZA_SOIL, lod === 1 ? 8 : 16, vary(0x5a4130, rand, 0.06), { phase: 0.1 });
+  if (lod === 1) {
+    k.cylinder(0, PLOT, 0, 0.84, 0.84, 0.32, 8, vary(PAL.stone[1], rand, 0.05), { caps: false });
+    return;
+  }
+  // Mauerring aus behauenen Steinen in zwei Lagen mit Deckplatten
+  for (let row = 0; row < 2; row++) {
+    const n = 12;
+    for (let s = 0; s < n; s++) {
+      const a = ((s + row * 0.5) / n) * Math.PI * 2;
+      k.box(Math.cos(a) * 0.78, PLOT + 0.075 + row * 0.15, Math.sin(a) * 0.78, 0.4, 0.14, 0.13, vary(pick(PAL.stone, rand), rand, 0.1), { rotY: Math.PI / 2 - a });
+    }
+  }
+  for (let s = 0; s < 10; s++) {
+    const a = (s / 10) * Math.PI * 2 + 0.2;
+    k.box(Math.cos(a) * 0.78, PLOT + 0.325, Math.sin(a) * 0.78, 0.5, 0.05, 0.19, vary(PAL.stoneLight, rand, 0.05), { bottom: false, rotY: Math.PI / 2 - a });
+  }
+  // Moos, Gras und Blumen am Beetrand (die Mitte bleibt frei für den Stamm)
+  const blooms = tier === 0 ? [0xfff4f0, 0xffd23c] : PAL.flowers;
+  const n = 8 + Math.min(tier, 6) * 2;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand() * 0.4;
+    const d = 0.5 + rand() * 0.13;
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    k.blob(x, soilTop + 0.04, z, 0.11, 0.07, 0.11, vary(i % 3 ? PAL.leaf : PAL.leafDark, rand, 0.1), rand);
+    if (i % 2 === 0) k.blob(x, soilTop + 0.12, z, 0.045, 0.04, 0.045, vary(pick(blooms, rand), rand, 0.06), rand);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = 0.45 + rand() * 0.15;
+    k.blob(Math.cos(a) * d, soilTop + 0.01, Math.sin(a) * d, 0.1, 0.025, 0.08, vary(PAL.moss, rand, 0.12), rand);
+  }
+}
+
+/** Achteckige Rundbank um die Linde: Sitz nach außen, Lehne zum Baum */
+function plazaBench(c: Ctx): void {
+  const { k, rand, tier, lod } = c;
+  const seatY = PLOT + 0.45;
+  const t8 = Math.tan(Math.PI / 8);
+  const wood = PAL.woodLight;
+  const frame = vary(tier >= 4 ? c.shutter : PAL.woodDark, rand, 0.05);
+  if (lod === 1) {
+    k.cylinder(0, seatY - 0.035, 0, 1.3, 1.3, 0.07, 8, vary(wood, rand, 0.06), { phase: Math.PI / 8 });
+    k.cylinder(0, PLOT, 0, 1.1, 1.1, 0.41, 8, vary(PAL.woodDark, rand, 0.06), { phase: Math.PI / 8, caps: false });
+    k.cylinder(0, seatY, 0, 0.92, 0.9, 0.45, 8, vary(wood, rand, 0.06), { phase: Math.PI / 8, caps: false });
+    return;
+  }
+  for (let s = 0; s < 8; s++) {
+    const a = ((s + 0.5) / 8) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const rot = Math.PI / 2 - a;
+    // Sitzbretter
+    for (const ap of [0.99, 1.1, 1.21]) k.box(ca * ap, seatY, sa * ap, 2 * ap * t8 - 0.02, 0.06, 0.1, vary(wood, rand, 0.07), { rotY: rot });
+    // Zarge unter dem Sitz und Lehne aus zwei Brettern
+    k.box(ca * 1.235, seatY - 0.09, sa * 1.235, 2 * 1.235 * t8 - 0.05, 0.1, 0.04, frame, { rotY: rot });
+    for (const y of [0.66, 0.84]) k.box(ca * 0.9, PLOT + y, sa * 0.9, 2 * 0.9 * t8 - 0.04, 0.11, 0.05, vary(wood, rand, 0.07), { rotY: rot });
+    // Ecke: Beine, Lehnenpfosten
+    const b = (s / 8) * Math.PI * 2;
+    const cb = Math.cos(b) / Math.cos(Math.PI / 8);
+    const sb = Math.sin(b) / Math.cos(Math.PI / 8);
+    for (const ap of [1.0, 1.2]) k.box(cb * ap, PLOT + 0.21, sb * ap, 0.08, 0.42, 0.08, frame, { rotY: Math.PI / 2 - b });
+    k.box(cb * 0.9, PLOT + 0.47, sb * 0.9, 0.08, 0.94, 0.08, frame, { rotY: Math.PI / 2 - b });
+    if (tier >= 7) k.blob(cb * 0.9, PLOT + 0.97, sb * 0.9, 0.06, 0.06, 0.06, PAL.gold, rand);
+    else k.box(cb * 0.9, PLOT + 0.955, sb * 0.9, 0.11, 0.03, 0.11, frame, { rotY: Math.PI / 2 - b });
+  }
+}
+
+/** Anschlagbrett mit Zetteln und Schindeldach (vorn = örtlich +z) */
+function noticeBoard(c: Ctx, x: number, z: number, rot: number): void {
+  const { k, rand, lod, tier } = c;
+  k.push(x, PLOT, z, rot);
+  const post = vary(PAL.woodDark, rand, 0.06);
+  for (const s of [-1, 1]) {
+    k.box(s * 0.56, 0.98, 0, 0.1, 1.96, 0.1, post);
+    k.box(s * 0.56, 0.07, 0, 0.2, 0.14, 0.2, vary(PAL.stone[1], rand, 0.06));
+  }
+  k.box(0, 1.2, 0, 1.02, 0.78, 0.06, vary(PAL.woodLight, rand, 0.08));
+  for (const y of [0.79, 1.61]) k.box(0, y, 0.01, 1.12, 0.06, 0.1, post);
+  gableRoof(k, 1.24, 0.34, 1.92, 0.2, rand, { color: tier === 0 ? PAL.thatch : c.roof, style: tier === 0 ? 'thatch' : 'shingle', lod, overhang: 0.08, gable: PAL.woodDark });
+  if (lod === 0) {
+    const papers: [number, number, number, number][] = [
+      [-0.3, 1.36, 0.24, 0.3],
+      [0.04, 1.3, 0.2, 0.26],
+      [0.32, 1.38, 0.22, 0.2],
+      [-0.26, 0.99, 0.26, 0.22],
+      [0.12, 1.0, 0.18, 0.24],
+      [0.38, 1.05, 0.14, 0.18],
+    ];
+    papers.forEach(([px, py, w, h], i) => {
+      const tilt = (rand() - 0.5) * 0.12;
+      k.box(px, py, 0.036, w, h, 0.008, vary(i % 3 === 2 ? 0xf3dfb4 : 0xf8f1e2, rand, 0.03), { rotZ: tilt });
+      k.box(px, py + h / 2 - 0.04, 0.045, 0.03, 0.03, 0.012, vary(pick(PAL.cloth, rand), rand, 0.04));
+      // Zeilen und Zeichen auf dem Zettel
+      for (let l = 0; l < 3; l++) k.box(px - w * 0.08, py + h * 0.18 - l * 0.055, 0.042, w * (0.55 + 0.2 * rand()), 0.012, 0.004, 0x5c5248, { rotZ: tilt });
+    });
+  }
+  k.pop();
+}
+
+/** Blumenkübel aus einem halben Fass */
+function flowerTub(c: Ctx, x: number, z: number, r = 0.3): void {
+  const { k, rand, lod } = c;
+  const seg = lod === 1 ? 8 : 14;
+  k.cylinder(x, PLOT, z, r * 0.9, r, 0.36, seg, vary(PAL.wood, rand, 0.08), { smooth: true });
+  if (lod === 0) for (const y of [0.07, 0.29]) k.cylinder(x, PLOT + y, z, r * (0.92 + y * 0.25) + 0.012, r * (0.92 + y * 0.25) + 0.014, 0.035, seg, PAL.iron, { smooth: true, caps: false });
+  k.cylinder(x, PLOT + 0.33, z, r - 0.03, r - 0.03, 0.01, seg, vary(0x5a4130, rand, 0.06));
+  flowerPatch(c, x, z, r * 0.85, lod === 1 ? 0 : 7, PLOT + 0.3);
+}
+
+function plaza(c: Ctx): void {
+  const { k, rand, tier, lod } = c;
+  const half = c.W / 2 - 0.08;
+  plot(c, lod === 1 ? YARD_STONE : 0x8d8578, { curb: false });
+  if (lod === 0) plazaPaving(c, half);
+  else for (const [r, col] of [[2.75, PAL.stone[1]], [2.05, PAL.stoneDark], [1.75, PAL.stone[3]]] as const) k.cylinder(0, PLOT, 0, r, r, 0.012 + (2.8 - r) * 0.01, 10, vary(col, rand, 0.05));
+  plazaBed(c);
+  plazaBench(c);
+
+  // Ecken: Laternen (alle vier ab Stufe 2), Anschlagbrett, Kübel, Bank, Kisten, Brunnen
+  const corner = 2.62;
+  const lanterns: [number, number][] = tier >= 2 ? [[1, -1], [-1, 1], [-1, -1], [1, 1]] : [[1, -1], [-1, 1]];
+  for (const [sx, sz] of lanterns) {
+    const x = sx * corner;
+    const z = sz * corner;
+    k.push(x, PLOT, z, yawX(-x, -z));
+    c.lights.push(lantern(k, 0, 2.3, 0, rand, { post: true, lod, gold: tier >= 7 }));
+    if (lod === 0) k.cylinder(0, 2.3, 0, 0.05, 0.0, 0.16, 6, tier >= 7 ? PAL.gold : PAL.iron);
+    k.pop();
+  }
+  if (tier >= 2) {
+    // Wimpelketten rund um den Platz, an den Laternenpfosten
+    const pts: [number, number][] = [[1, -1], [1, 1], [-1, 1], [-1, -1]];
+    for (let i = 0; i < 4; i++) {
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[(i + 1) % 4];
+      bunting(c, ax * corner, az * corner, bx * corner, bz * corner, 2.22);
+    }
+  }
+  noticeBoard(c, -2.15, -2.15, yawZ(1, 1));
+  flowerTub(c, 2.05, -2.15);
+  if (tier >= 3) flowerTub(c, -2.15, 2.05, 0.26);
+  if (tier >= 1) bench(c, -2.0, 2.0, yawZ(1, -1));
+  if (tier >= 3) stuff(c, [['barrel', 2.55, 1.75], ['crate', 1.8, 2.6, 0.3]]);
+  if (tier >= 5) smallFountain(c, 2.1, 2.1, 0.42);
+  if (tier >= 3)
+    for (const [x, z] of [[-1.45, -2.72], [1.45, 2.72], [2.72, -1.45], [-2.72, 1.45]] as const) flowerPatch(c, x, z, 0.22, 4);
+  flourish(c, [-2.72, -0.95, Math.PI / 2], [2.7, 0.95, 0]);
+  c.door = new Vector3(0, 0, c.D / 2 + 0.4);
+}
+
 /** Ersatzmodell für unbekannte Typen: schlichtes Häuschen */
 function fallback(c: Ctx): void {
   plot(c);
@@ -1691,6 +1896,7 @@ const BUILDERS: Record<string, Builder> = {
   rose_arch: roseArch,
   fountain: fountainDeco,
   statue,
+  plaza,
 };
 
 // ——— Felder: Pflanzen in vier Wachstumsstufen ———

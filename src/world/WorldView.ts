@@ -169,7 +169,8 @@ export class WorldView {
         case 'buildingPlaced':
         case 'buildingChanged':
         case 'buildingRemoved':
-          this.dirty.paint = this.dirty.details = this.dirty.buildings = true;
+          // Bäume auch: die Dorflinde wächst mit dem Platz
+          this.dirty.paint = this.dirty.details = this.dirty.buildings = this.dirty.trees = true;
           this.villagers?.markDirty(true);
           break;
         case 'villagerArrived':

@@ -453,7 +453,7 @@ export class VillagerLayer {
           // Dorfplatz: im Kreis um Linde und Rundbank, auf dem Pflaster
           center = an.center.clone();
           const ang = slot * GOLDEN + hash2(b.id, 3) * Math.PI * 2;
-          const r = 1.65 + 0.42 * (slot % 3);
+          const r = 1.65 + 0.32 * (slot % 3);
           pos = center.clone().add(new Vector3(Math.cos(ang) * r, 0, Math.sin(ang) * r));
           return { pos, face: yawTo(pos, center), center };
         }

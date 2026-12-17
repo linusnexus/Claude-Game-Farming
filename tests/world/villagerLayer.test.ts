@@ -80,9 +80,10 @@ describe('Bewohner in der Welt', () => {
       const p = layer.positionOf(v.id)!;
       expect(layer.activityOf(v.id)).toBe('talk');
       // nicht im Stamm der Linde, aber auf dem Pflaster (3×3 Kacheln = 6×6 u)
-      expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeGreaterThan(1.2);
-      expect(Math.abs(p.x - c.x)).toBeLessThan(2.9);
-      expect(Math.abs(p.z - c.z)).toBeLessThan(2.9);
+      // im freien Ring des Platz-Modells: vor der Rundbank, nicht in den Bänken und Kübeln an den Ecken
+      const r = Math.hypot(p.x - c.x, p.z - c.z);
+      expect(r).toBeGreaterThan(1.6);
+      expect(r).toBeLessThan(2.3);
     }
   });
 

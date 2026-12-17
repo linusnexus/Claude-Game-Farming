@@ -3,7 +3,10 @@
 // InstancedMesh; die Laubfarben folgen der Jahreszeit (Frühlingsgrün, Kirschblüte, Herbstrot, kahle Äste).
 import { Color, Group, InstancedBufferAttribute, InstancedMesh, Object3D, Sphere, Vector3, type Ray } from 'three';
 import type { Game } from '../../core/game';
-import type { TreeEntity } from '../../core/types';
+import type { GameState, TreeEntity } from '../../core/types';
+import { plazaOf } from '../../core/village';
+import { PLAZA_SOIL, PLOT, tierFor } from '../buildings/BuildingFactory';
+import { buildingPlacement } from '../buildings/BuildingLayer';
 import { clamp, hash2, lerp, mulberry32, smoothstep } from '../../core/rng';
 import {
   CLOUD_LEVEL,
@@ -61,6 +64,36 @@ export function treePlacement(t: TreeEntity, seed: number): TreePlacement {
     rot: hash2(t.i, t.j, seed + 613) * Math.PI * 2,
     scale: t.scale * growthScale(t.growth),
     variant: Math.min(TREE_VARIANTS - 1, Math.floor(hash2(t.i, t.j, seed + 614) * TREE_VARIANTS)),
+  };
+}
+
+/** Ein einzelner Wahrzeichen-Baum (nicht fällbar), etwa die Dorflinde */
+export interface LandmarkTree {
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+  scale: number;
+  species: TreeSpecies;
+  variant: number;
+}
+
+/**
+ * Die Dorflinde im Beet der Platzmitte: ein großer Laubbaum, der mit der Optik-Stufe des Platzes wächst.
+ * Erst sichtbar, wenn der Platz steht (beim Ausbau bleibt sie stehen).
+ */
+export function plazaLinden(state: GameState): LandmarkTree | null {
+  const b = plazaOf(state);
+  if (!b || b.construction?.kind === 'build') return null;
+  const p = buildingPlacement(b, state.seed);
+  return {
+    x: p.x,
+    y: p.y + PLOT + PLAZA_SOIL,
+    z: p.z,
+    rot: hash2(b.i, b.j, state.seed + 617) * Math.PI * 2,
+    scale: 0.86 + 0.03 * tierFor(b.level),
+    species: 'maple',
+    variant: 1,
   };
 }
 
@@ -257,6 +290,42 @@ export class Forest {
       if (bucket.mesh.instanceColor) bucket.mesh.instanceColor.needsUpdate = true;
       bucket.mesh.computeBoundingSphere();
     }
+    this.syncLinden();
+  }
+
+  /** Die Dorflinde: eigene Instanz mit Schatten, nicht antippbar (sie lässt sich nicht fällen) */
+  private syncLinden(): void {
+    const l = plazaLinden(this.game.state);
+    let b = this.buckets.get('linden');
+    if (!l) {
+      if (b) b.mesh.count = 0;
+      return;
+    }
+    if (!b) {
+      const model = this.model(l.species, l.variant, this.lod);
+      const mats = this.mats.get(l.species)!;
+      const mesh = new InstancedMesh(model.geometry, mats.material, 1);
+      mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(3).fill(1), 3);
+      mesh.customDepthMaterial = mats.depth;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.name = 'linden';
+      this.group.add(mesh);
+      b = { key: 'linden', model, mesh, capacity: 1, valley: false };
+      this.buckets.set('linden', b);
+    }
+    const o = new Object3D();
+    o.position.set(l.x, l.y, l.z);
+    o.rotation.set(0, l.rot, 0);
+    o.scale.setScalar(l.scale);
+    o.updateMatrix();
+    b.mesh.setMatrixAt(0, o.matrix);
+    // Linden-Grün: etwas heller und gelblicher als der Ahorn
+    b.mesh.setColorAt(0, new Color(1.04, 1.1, 0.86));
+    b.mesh.count = 1;
+    b.mesh.instanceMatrix.needsUpdate = true;
+    if (b.mesh.instanceColor) b.mesh.instanceColor.needsUpdate = true;
+    b.mesh.computeBoundingSphere();
   }
 
   /** Baum des Spielstands unter dem Strahl (nächster Treffer), sonst null */

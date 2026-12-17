@@ -5,6 +5,7 @@ import { newGame } from '../../src/core/newgame';
 import { EPOCH } from '../../src/core/clock';
 import { createBuilding } from '../../src/core/buildingState';
 import { buildOccupancy, canPlaceAt, footprint } from '../../src/core/placement';
+import { trailTiles } from '../../src/core/village';
 import { GRID, TILE, HALF, worldHeight } from '../../src/core/worldgen';
 import { BUILDINGS, BUILDING_LIST } from '../../src/data/buildings';
 import { CROP_LIST } from '../../src/data/crops';
@@ -12,6 +13,8 @@ import { QUALITY } from '../../src/world/quality';
 import { Environment } from '../../src/world/env/Environment';
 import { GroundPaint } from '../../src/world/terrain/GroundPaint';
 import {
+  PLAZA_SOIL,
+  PLOT,
   TIER_LEVELS,
   buildBuildingModel,
   buildCropModel,
@@ -147,6 +150,35 @@ describe('Gebäude-Modelle', () => {
     expect(m.geometry.getAttribute('position').count).toBeGreaterThan(0);
   });
 
+  it('der Dorfplatz: Pflaster, Beet für die Linde, Rundbank und ein freier Ring zum Treffen', () => {
+    for (const tier of [0, 4, 8]) {
+      const m = buildBuildingModel('plaza', tier, 1);
+      const pos = m.geometry.getAttribute('position');
+      let soil = false;
+      let bench = false;
+      for (let k = 0; k < pos.count; k++) {
+        const x = pos.getX(k);
+        const y = pos.getY(k);
+        const z = pos.getZ(k);
+        const r = Math.hypot(x, z);
+        // Ring, in dem die Leute abends stehen: nichts zwischen Knie- und Kopfhöhe (Wimpel hängen höher)
+        if (r > 1.4 && r < 2.35) expect(y > PLOT + 0.3 && y < 1.8, `Stufe ${tier}: Teil bei r ${r.toFixed(2)}, y ${y.toFixed(2)}`).toBe(false);
+        // Mitte: Erde des Beets, aus der die Linde wächst; darüber frei für den Stamm
+        if (r < 0.32) expect(y, `Stufe ${tier}: Stamm-Platz frei`).toBeLessThanOrEqual(PLOT + PLAZA_SOIL + 0.02);
+        if (r < 0.6 && Math.abs(y - (PLOT + PLAZA_SOIL)) < 0.02) soil = true;
+        if (r > 0.9 && r < 1.4 && Math.abs(y - (PLOT + 0.45)) < 0.06) bench = true;
+      }
+      expect(soil, `Stufe ${tier}: Beet`).toBe(true);
+      expect(bench, `Stufe ${tier}: Rundbank`).toBe(true);
+      expect(m.lights.length, `Stufe ${tier}: Laternen`).toBeGreaterThanOrEqual(2);
+      // Pflaster aus einzelnen Steinen: ein dichtes, reiches Modell
+      expect(triangles(m.geometry), `Stufe ${tier}`).toBeGreaterThan(5000);
+    }
+    // höhere Stufen schmücken weiter, die ferne Fassung ist sparsam
+    expect(triangles(buildBuildingModel('plaza', 8, 1).geometry)).toBeGreaterThan(triangles(buildBuildingModel('plaza', 0, 1).geometry));
+    expect(triangles(buildBuildingModel('plaza', 4, 1, 1).geometry)).toBeLessThan(triangles(buildBuildingModel('plaza', 4, 1, 0).geometry) * 0.3);
+  });
+
   it('die ferne Fassung (LOD 1) ist deutlich sparsamer', () => {
     for (const type of ['house', 'townhall', 'market', 'windmill']) {
       const near = triangles(buildBuildingModel(type, 4, 1, 0).geometry);
@@ -203,6 +235,58 @@ describe('Felder und Baustellen', () => {
     expect(paint.sample('path', ...at(dirt))).toBeGreaterThan(0.8);
     expect(paint.sample('stone', ...at(stone))).toBeGreaterThan(0.8);
     paint.dispose();
+  });
+
+  it('der Dorfplatz franst mit Pflaster unregelmäßig in die Wiese aus, Trampelpfade führen zu den Türen', () => {
+    const game = freshGame();
+    const paint = new GroundPaint();
+    paint.fromWorld(game.map, game.state);
+    const p = game.state.buildings.find((b) => b.type === 'plaza')!;
+    const [w, d] = BUILDINGS.plaza.size;
+    // zum Vergleich ohne Platz: was draußen steinig ist, kommt nicht vom Platz
+    const bare = new GroundPaint();
+    bare.fromWorld(game.map, { ...game.state, buildings: game.state.buildings.filter((b) => b !== p) });
+    const just: number[] = [];
+    const mid: number[] = [];
+    const far: number[] = [];
+    for (let s = 0; s < 120; s++) {
+      const t = (s / 120) * 4;
+      const side = Math.floor(t);
+      const u = t - side;
+      const out = (o: number): [number, number] => {
+        const e = [
+          [p.i + u * w, p.j - o],
+          [p.i + w + o, p.j + u * d],
+          [p.i + w - u * w, p.j + d + o],
+          [p.i - o, p.j + d - u * d],
+        ][side];
+        return [(e[0] - HALF) * TILE, (e[1] - HALF) * TILE];
+      };
+      just.push(paint.sample('stone', ...out(0.12)));
+      mid.push(paint.sample('stone', ...out(0.55)));
+      far.push(paint.sample('stone', ...out(1.5)) - bare.sample('stone', ...out(1.5)));
+    }
+    // knapp außerhalb noch Pflaster, in unterschiedlicher Tiefe, aber nicht weit in die Wiese
+    expect(Math.min(...just)).toBeGreaterThan(0.6);
+    expect(Math.max(...mid) - Math.min(...mid), 'unregelmäßiger Rand').toBeGreaterThan(0.3);
+    expect(Math.max(...far), 'Pflaster reicht nicht weit').toBeLessThan(0.05);
+    // gleich gemalt bei gleichem Spielstand
+    const again = new GroundPaint();
+    again.fromWorld(game.map, game.state);
+    expect(again.data).toEqual(paint.data);
+
+    // jeder Trampelpfad ist als festgetretene Erde gemalt
+    for (const type of ['bakery', 'smithy', 'library']) addBuilding(game, type);
+    paint.fromWorld(game.map, game.state);
+    const trails = trailTiles(game.state, game.map);
+    expect(trails.size).toBeGreaterThan(4);
+    for (const k of trails) {
+      const [x, z] = [((k % GRID) + 0.5 - HALF) * TILE, (Math.floor(k / GRID) + 0.5 - HALF) * TILE];
+      expect(paint.sample('path', x, z), `Pfad ${k % GRID},${Math.floor(k / GRID)}`).toBeGreaterThan(0.55);
+    }
+    paint.dispose();
+    again.dispose();
+    bare.dispose();
   });
 });
 

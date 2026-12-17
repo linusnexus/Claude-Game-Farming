@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Ray, Vector3, type BufferGeometry } from 'three';
+import { Ray, Vector3, type BufferGeometry, type InstancedMesh } from 'three';
 import { Game } from '../../src/core/game';
 import { newGame } from '../../src/core/newgame';
 import { EPOCH } from '../../src/core/clock';
@@ -19,7 +19,9 @@ import { QUALITY } from '../../src/world/quality';
 import { Environment } from '../../src/world/env/Environment';
 import { GroundPaint } from '../../src/world/terrain/GroundPaint';
 import { BUSH_KINDS, TREE_SPECIES, TREE_STYLE, buildBush, buildTree, seasonLeafColors } from '../../src/world/vegetation/TreeFactory';
-import { Forest, placeSlopeTrees, treePlacement } from '../../src/world/vegetation/Forest';
+import { Forest, placeSlopeTrees, plazaLinden, treePlacement } from '../../src/world/vegetation/Forest';
+import { PLAZA_SOIL, PLOT } from '../../src/world/buildings/BuildingFactory';
+import { buildingPlacement } from '../../src/world/buildings/BuildingLayer';
 import { Grass, placeGrass } from '../../src/world/vegetation/Grass';
 import { FLOWER_FORMS, GroundDetails, placeGroundDetails } from '../../src/world/vegetation/GroundDetails';
 import { Boulders, rockPlacement } from '../../src/world/terrain/Boulders';
@@ -207,6 +209,36 @@ describe('Wald', () => {
     for (let k = 0; k < 30; k++) game.state.trees.push({ id: 90000 + k, i, j, species: 'cherry', growth: 0.1, scale: 1 });
     forest.sync();
     expect(forest.treeCount).toBe(n + 29);
+    forest.dispose();
+  });
+
+  it('die Dorflinde steht im Beet der Platzmitte, wächst mit dem Platz und lässt sich nicht fällen', () => {
+    const game = freshGame();
+    const plaza = game.state.buildings.find((b) => b.type === 'plaza')!;
+    const pl = buildingPlacement(plaza, game.state.seed);
+    const l = plazaLinden(game.state)!;
+    expect(l).not.toBeNull();
+    expect(l.x).toBeCloseTo(pl.x, 5);
+    expect(l.z).toBeCloseTo(pl.z, 5);
+    expect(l.y).toBeCloseTo(pl.y + PLOT + PLAZA_SOIL, 5);
+    // ein großer Laubbaum, größer als ein Wohnhaus
+    expect(l.scale * buildTree(l.species, 7, 1).height).toBeGreaterThan(6);
+    plaza.level = 1000;
+    expect(plazaLinden(game.state)!.scale).toBeGreaterThan(l.scale);
+    expect(plazaLinden(game.state)!).toMatchObject({ x: l.x, z: l.z, rot: l.rot });
+    // im Bau noch keine Linde
+    plaza.construction = { kind: 'build', remaining: 5, total: 30 };
+    expect(plazaLinden(game.state)).toBeNull();
+    plaza.construction = null;
+    plaza.level = 1;
+
+    const forest = new Forest(new Environment(), game, QUALITY.medium);
+    expect(forest.treeCount).toBe(game.state.trees.length);
+    expect(forest.group.children.filter((m) => m.name.startsWith('linden') && (m as InstancedMesh).count === 1)).toHaveLength(1);
+    expect(forest.pick(new Ray(new Vector3(l.x, 80, l.z), new Vector3(0, -1, 0)))).toBeNull();
+    game.state.buildings = game.state.buildings.filter((b) => b !== plaza);
+    forest.sync();
+    expect(forest.group.children.filter((m) => m.name.startsWith('linden') && (m as InstancedMesh).count > 0)).toHaveLength(0);
     forest.dispose();
   });
 

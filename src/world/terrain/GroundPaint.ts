@@ -4,8 +4,9 @@ import { DataTexture, LinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType }
 import { BUILDINGS } from '../../data';
 import type { GameState } from '../../core/types';
 import { footprint } from '../../core/placement';
-import { GRID, HALF, TILE, TileKind, type WorldMap } from '../../core/worldgen';
-import { createNoise2D, smoothstep } from '../../core/rng';
+import { GRID, HALF, TILE, TileKind, tileCenter, type WorldMap } from '../../core/worldgen';
+import { createNoise2D, hash2, smoothstep } from '../../core/rng';
+import { plazaOf, trailTiles } from '../../core/village';
 
 export type PaintKind = 'path' | 'soil' | 'stone' | 'flowers';
 
@@ -102,7 +103,75 @@ export class GroundPaint {
         if (v > 0) this.put(px, py, 3, v);
       }
     this.paintBuildings(state);
+    this.paintVillage(map, state);
     this.commit();
+  }
+
+  /**
+   * Dorfplatz und Trampelpfade: das Pflaster franst unregelmäßig in die Wiese aus (Rauschen bestimmt, wie weit),
+   * dahinter festgetretene Erde; von jeder Tür führt ein leicht geschwungener Pfad zum Platz.
+   */
+  paintVillage(map: WorldMap, state: GameState): void {
+    const p = plazaOf(state);
+    if (!p) return;
+    const [w, d] = footprint(BUILDINGS.plaza, p.rot);
+    const n = createNoise2D(map.seed + 43);
+    const R = PAINT_RES;
+    const reach = 1.6;
+    for (let py = Math.max(0, Math.floor((p.j - reach) * R)); py <= Math.min(this.size - 1, Math.ceil((p.j + d + reach) * R)); py++)
+      for (let px = Math.max(0, Math.floor((p.i - reach) * R)); px <= Math.min(this.size - 1, Math.ceil((p.i + w + reach) * R)); px++) {
+        const tx = (px + 0.5) / R;
+        const ty = (py + 0.5) / R;
+        const dist = Math.hypot(Math.max(p.i - tx, tx - (p.i + w), 0), Math.max(p.j - ty, ty - (p.j + d), 0));
+        const edge = Math.max(0.22, 0.5 + 0.42 * n(tx * 1.3, ty * 1.3) + 0.15 * n(tx * 3.1 + 7, ty * 3.1));
+        this.put(px, py, CHANNEL.stone, 1 - smoothstep(edge - 0.2, edge + 0.05, dist));
+        this.put(px, py, CHANNEL.path, 0.9 * (1 - smoothstep(edge, edge + 0.6, dist)));
+      }
+    // Trampelpfade: Kreise auf den Pfad-Kacheln, verbunden zu Nachbarn und zum Platz; Mitten leicht versetzt
+    const trails = trailTiles(state, map);
+    const onPlaza = (i: number, j: number) => i >= p.i && i < p.i + w && j >= p.j && j < p.j + d;
+    const centre = (i: number, j: number): [number, number] => {
+      const [x, z] = tileCenter(i, j);
+      if (onPlaza(i, j)) return [x, z];
+      return [x + (hash2(i, j, map.seed + 71) - 0.5) * 0.55, z + (hash2(i, j, map.seed + 72) - 0.5) * 0.55];
+    };
+    for (const k of trails) {
+      const i = k % GRID;
+      const j = Math.floor(k / GRID);
+      const [x, z] = centre(i, j);
+      this.paintCircle('path', x, z, 1.05, 0.82);
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          if (di === 0 && dj === 0) continue;
+          const ni = i + di;
+          const nj = j + dj;
+          const other = nj * GRID + ni;
+          // jede Verbindung einmal; zum Platz immer
+          if (!(onPlaza(ni, nj) || (trails.has(other) && other > k))) continue;
+          const [bx, bz] = centre(ni, nj);
+          this.paintSegment('path', x, z, bx, bz, 0.85, 0.82);
+        }
+    }
+  }
+
+  /** Weiche Linie (Kapsel) zwischen zwei Weltpunkten */
+  paintSegment(kind: PaintKind, ax: number, az: number, bx: number, bz: number, radius: number, strength = 1): void {
+    const ch = CHANNEL[kind];
+    const toPx = (v: number) => (v / TILE + HALF) * PAINT_RES;
+    const r = (radius / TILE) * PAINT_RES;
+    const x0 = toPx(ax);
+    const y0 = toPx(az);
+    const x1 = toPx(bx);
+    const y1 = toPx(bz);
+    const vx = x1 - x0;
+    const vy = y1 - y0;
+    const len2 = Math.max(vx * vx + vy * vy, 1e-6);
+    for (let py = Math.max(0, Math.floor(Math.min(y0, y1) - r)); py <= Math.min(this.size - 1, Math.ceil(Math.max(y0, y1) + r)); py++)
+      for (let px = Math.max(0, Math.floor(Math.min(x0, x1) - r)); px <= Math.min(this.size - 1, Math.ceil(Math.max(x0, x1) + r)); px++) {
+        const t = Math.max(0, Math.min(1, ((px + 0.5 - x0) * vx + (py + 0.5 - y0) * vy) / len2));
+        const dd = Math.hypot(px + 0.5 - (x0 + vx * t), py + 0.5 - (y0 + vy * t)) / r;
+        if (dd < 1) this.put(px, py, ch, strength * (1 - smoothstep(0.5, 1, dd)));
+      }
   }
 
   /** Gebäudeplätze (festgetretene Erde) und Felder (Ackerboden) */
