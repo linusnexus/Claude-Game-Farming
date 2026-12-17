@@ -4,7 +4,7 @@ import { newGame } from '../../src/core/newgame';
 import { EPOCH } from '../../src/core/clock';
 import { createBuilding } from '../../src/core/buildingState';
 import { GRID, TileKind } from '../../src/core/worldgen';
-import { findPath } from '../../src/world/characters/pathfinding';
+import { findPath } from '../../src/core/pathfinding';
 import { buildCostGrid, goalFor, phaseAt, villagerOffset } from '../../src/world/characters/routine';
 
 const SEED = 4711;
@@ -56,10 +56,14 @@ describe('Tagesablauf der Bewohner', () => {
     const v = s.villagers[0];
     const field = s.buildings.find((b) => b.type === 'field')!;
     const hall = s.buildings.find((b) => b.type === 'townhall')!;
+    const plaza = s.buildings.find((b) => b.type === 'plaza')!;
     v.job = field.id;
     expect(goalFor(v, s, 'work', 0)).toMatchObject({ building: field.id, place: 'job', inside: false, activity: 'work' });
     v.job = null;
-    expect(goalFor(v, s, 'work', 0)).toMatchObject({ building: hall.id, place: 'square', inside: false, activity: 'idle' });
+    expect(goalFor(v, s, 'work', 0)).toMatchObject({ building: plaza.id, place: 'square', inside: false, activity: 'idle' });
+    // ohne Dorfplatz (alter Stand vor der Migration): vor der Dorfhalle
+    const noPlaza = { ...s, buildings: s.buildings.filter((b) => b.type !== 'plaza') };
+    expect(goalFor(v, noPlaza, 'work', 0)).toMatchObject({ building: hall.id, place: 'square' });
     const [i, j] = freeGrass(g, { i: 30, j: 34 });
     const site = createBuilding(s.nextId++, 'bakery', i, j, 0, { kind: 'build', remaining: 50, total: 60 }, null);
     s.buildings.push(site);
@@ -69,23 +73,28 @@ describe('Tagesablauf der Bewohner', () => {
     expect(goalFor(v, s, 'work', 0)).toMatchObject({ building: site.id, place: 'site' });
   });
 
-  it('abends ins Teehaus, auf den Markt oder zur Dorfhalle – fest je Tag und Bewohner', () => {
+  it('abends am liebsten auf den Dorfplatz, sonst ins Teehaus, auf den Markt oder zur Dorfhalle – fest je Tag und Bewohner', () => {
     const g = fresh();
     const s = g.state;
-    const hall = s.buildings.find((b) => b.type === 'townhall')!;
-    for (const v of s.villagers) expect(goalFor(v, s, 'social', 3)).toMatchObject({ building: hall.id, place: 'social', inside: false, activity: 'talk' });
+    const plaza = s.buildings.find((b) => b.type === 'plaza')!;
+    for (const v of s.villagers) expect(goalFor(v, s, 'social', 3)).toMatchObject({ place: 'social', inside: false, activity: 'talk' });
+    let onPlaza = 0;
+    for (let day = 0; day < 40; day++) for (const v of s.villagers) if (goalFor(v, s, 'social', day).building === plaza.id) onPlaza++;
+    expect(onPlaza / (40 * s.villagers.length)).toBeGreaterThan(0.6);
     s.buildings.push(createBuilding(s.nextId++, 'tea_house', 12, 12, 0, null, null), createBuilding(s.nextId++, 'market', 14, 16, 0, null, null));
     // eine Baustelle ist kein Treffpunkt
     s.buildings.push(createBuilding(s.nextId++, 'tea_house', 40, 12, 0, { kind: 'build', remaining: 9, total: 10 }, null));
-    const seen = new Set<string>();
-    for (let day = 0; day < 30; day++)
+    const seen = new Map<string, number>();
+    for (let day = 0; day < 60; day++)
       for (const v of s.villagers) {
         const goal = goalFor(v, s, 'social', day);
         const b = s.buildings.find((x) => x.id === goal.building)!;
         expect(b.construction).toBeNull();
-        seen.add(b.type);
+        seen.set(b.type, (seen.get(b.type) ?? 0) + 1);
       }
-    expect(seen).toEqual(new Set(['tea_house', 'market', 'townhall']));
+    expect(new Set(seen.keys())).toEqual(new Set(['plaza', 'tea_house', 'market', 'townhall']));
+    // der Platz bleibt der beliebteste Treffpunkt
+    for (const t of ['tea_house', 'market', 'townhall']) expect(seen.get('plaza')!).toBeGreaterThan(seen.get(t)!);
     expect(goalFor(s.villagers[1], s, 'social', 5)).toEqual(goalFor(s.villagers[1], s, 'social', 5));
   });
 
@@ -102,6 +111,9 @@ describe('Tagesablauf der Bewohner', () => {
     expect(goalFor(v, s, 'home', 0)).toMatchObject({ building: hall.id, place: 'home', inside: true });
     s.buildings = s.buildings.filter((b) => b.type !== 'townhall');
     expect(goalFor(v, s, 'home', 0)).toMatchObject({ building: null, place: 'stay', inside: false });
+    // ohne Dorfhalle ist der Platz noch Treffpunkt; ohne beides bleibt man stehen
+    expect(goalFor(v, s, 'social', 0)).toMatchObject({ place: 'social' });
+    s.buildings = s.buildings.filter((b) => b.type !== 'plaza');
     expect(goalFor(v, s, 'social', 0)).toMatchObject({ building: null, place: 'stay' });
   });
 });

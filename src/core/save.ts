@@ -4,6 +4,8 @@ import { SKILL_IDS, START_REGION } from '../data';
 import type { Game } from './game';
 import type { SimSummary } from './sim/context';
 import { SAVE_VERSION, type GameState, type StoryPhase } from './types';
+import { generateWorld } from './worldgen';
+import { ensurePlaza } from './village';
 
 export type SaveErrorKind = 'corrupt' | 'invalid' | 'future';
 
@@ -67,6 +69,8 @@ const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
     }
     return out;
   },
+  // 1 → 2: Dorfplatz (wird nach dem Normalisieren angelegt, braucht die Karte)
+  1: (raw) => ({ ...raw, version: 2 }),
 };
 
 /** Bringt einen geparsten Stand (beliebiger alter Version) auf SAVE_VERSION. */
@@ -74,6 +78,7 @@ export function migrate(input: unknown): GameState {
   if (!isObject(input)) throw new SaveError('Der Spielstand ist beschädigt.');
   let raw: Raw = input;
   let version = isNum(raw.version) ? raw.version : 0;
+  const from = version;
   if (version > SAVE_VERSION) throw new SaveError('Dieser Spielstand stammt aus einer neueren Version des Spiels.', 'future');
   while (version < SAVE_VERSION) {
     const step = MIGRATIONS[version];
@@ -81,7 +86,9 @@ export function migrate(input: unknown): GameState {
     raw = step(raw);
     version = isNum(raw.version) ? raw.version : version + 1;
   }
-  return normalize(raw);
+  const state = normalize(raw);
+  if (from < 2) ensurePlaza(state, generateWorld(state.seed));
+  return state;
 }
 
 const PHASES: readonly StoryPhase[] = ['intro', 'active', 'outro', 'reward', 'waiting'];

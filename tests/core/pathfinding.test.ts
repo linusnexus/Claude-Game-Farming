@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPath, nearestPassable, type Tile } from '../../src/world/characters/pathfinding';
+import { findPath, nearestPassable, type Tile } from '../../src/core/pathfinding';
 
 const N = 64;
 

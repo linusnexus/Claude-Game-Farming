@@ -1,7 +1,7 @@
 // Wegsuche auf dem Kachel-Raster (A*, acht Richtungen). Die Kostenfunktion sagt, was ein Feld kostet:
 // Wege billig (< 1), Wiese 1, Unterholz teurer; nicht endlich oder ≤ 0 heißt gesperrt (Wasser, Gebäude, Fels).
 // Schräg geht es nur, wenn beide angrenzenden Felder frei sind – niemand schneidet Ecken über Wasser.
-import { GRID } from '../../core/worldgen';
+import { GRID } from './worldgen';
 
 export type Tile = [number, number];
 export type CostFn = (i: number, j: number) => number;

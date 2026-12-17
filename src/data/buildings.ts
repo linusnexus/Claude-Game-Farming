@@ -33,6 +33,10 @@ export interface BuildingDef {
   paint?: boolean;
   /** Pflanzt einen Baum dieser Art statt eines Gebäudes */
   tree?: string;
+  /** Begehbar (Dorfplatz): Bewohner und Spielfigur laufen darüber */
+  walkable?: boolean;
+  /** Kann nicht abgerissen werden */
+  permanent?: boolean;
 }
 
 type Def = Omit<BuildingDef, 'maxLevel' | 'recipes' | 'workers'> &
@@ -54,6 +58,24 @@ const defs: Def[] = [
     beauty: 4,
     skill: 'architecture',
     unique: true,
+    permanent: true,
+  },
+  {
+    id: 'plaza',
+    name: 'Dorfplatz',
+    description: 'Das Herz des Dorfes unter der alten Linde. Abends treffen sich hier alle; jede Stufe schmückt ihn weiter.',
+    category: 'special',
+    size: [3, 3],
+    unlock: {},
+    cost: { stone: 30, coins: 60 },
+    buildTime: 30,
+    beauty: 6,
+    harmony: 1,
+    radius: 4,
+    skill: 'architecture',
+    unique: true,
+    permanent: true,
+    walkable: true,
   },
   {
     id: 'house',

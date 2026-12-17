@@ -17,7 +17,7 @@ import type { QualitySettings } from '../quality';
 import { buildingPlacement, type BuildingPlacement } from '../buildings/BuildingLayer';
 import { bridgeDeck, deckHeightAt, type BridgeDeck } from '../terrain/Bridge';
 import { boneMap, buildCharacter, buildCharacterGeometry, expressionFor, type BoneName, type Expression } from './CharacterFactory';
-import { findPath, nearestPassable, type Tile } from './pathfinding';
+import { findPath, nearestPassable, type Tile } from '../../core/pathfinding';
 import { buildCostGrid, goalFor, phaseAt, villagerOffset, type Goal } from './routine';
 
 export type VillagerActivity = 'walk' | 'work' | 'talk' | 'idle' | 'sleep';
@@ -449,6 +449,14 @@ export class VillagerLayer {
       }
       case 'social':
       case 'square': {
+        if (BUILDINGS[b.type]?.walkable) {
+          // Dorfplatz: im Kreis um Linde und Rundbank, auf dem Pflaster
+          center = an.center.clone();
+          const ang = slot * GOLDEN + hash2(b.id, 3) * Math.PI * 2;
+          const r = 1.65 + 0.42 * (slot % 3);
+          pos = center.clone().add(new Vector3(Math.cos(ang) * r, 0, Math.sin(ang) * r));
+          return { pos, face: yawTo(pos, center), center };
+        }
         center = an.front.clone().addScaledVector(an.out, 1.6);
         const ang = slot * GOLDEN + hash2(b.id, 3) * Math.PI * 2;
         const r = 0.95 + 0.32 * Math.floor(slot / 5);

@@ -70,7 +70,7 @@ describe('neue Partie', () => {
     const s = fresh().state;
     expect(s.resources).toMatchObject({ coins: 150, wood: 40, stone: 20, wheat: 10, bread: 10 });
     const types = s.buildings.map((b) => b.type).sort();
-    expect(types).toEqual(['field', 'house', 'house', 'townhall']);
+    expect(types).toEqual(['field', 'house', 'house', 'plaza', 'townhall']);
     expect(s.buildings.every((b) => b.construction === null && b.level === 1)).toBe(true);
     expect(s.villagers).toHaveLength(3);
     expect(s.villagers.map((v) => v.character).filter(Boolean).sort()).toEqual(['mira', 'tomas']);

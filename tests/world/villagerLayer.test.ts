@@ -8,7 +8,7 @@ import { QUALITY } from '../../src/world/quality';
 import { Environment } from '../../src/world/env/Environment';
 import { BuildingLayer } from '../../src/world/buildings/BuildingLayer';
 import { VillagerLayer } from '../../src/world/characters/VillagerLayer';
-import { buildCostGrid } from '../../src/world/characters/routine';
+import { buildCostGrid, goalFor } from '../../src/world/characters/routine';
 
 const SEED = 4711;
 const at = (hour: number, day = 2): Clock => clockAt(EPOCH + (day * 1440 + hour * 60) * 1000);
@@ -66,6 +66,24 @@ describe('Bewohner in der Welt', () => {
     expect(layer.activityOf(farmer.id)).toBe('talk');
     // Füße auf dem Boden
     expect(Math.abs(end.y - layer.groundAt(end.x, end.z))).toBeLessThan(0.05);
+  });
+
+  it('auf dem Dorfplatz stehen sie im Kreis um die Linde, nicht vor dem Platz', () => {
+    const { layer, game, camera, buildings } = setup();
+    const plaza = game.state.buildings.find((b) => b.type === 'plaza')!;
+    const c = buildings.placementOf(plaza.id)!;
+    const clock = at(19.5);
+    run(layer, clock, camera, 1);
+    const there = game.state.villagers.filter((v) => goalFor(v, game.state, 'social', clock.day).building === plaza.id);
+    expect(there.length).toBeGreaterThan(0);
+    for (const v of there) {
+      const p = layer.positionOf(v.id)!;
+      expect(layer.activityOf(v.id)).toBe('talk');
+      // nicht im Stamm der Linde, aber auf dem Pflaster (3×3 Kacheln = 6×6 u)
+      expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeGreaterThan(1.2);
+      expect(Math.abs(p.x - c.x)).toBeLessThan(2.9);
+      expect(Math.abs(p.z - c.z)).toBeLessThan(2.9);
+    }
   });
 
   it('Beine und Arme schwingen beim Gehen', () => {

@@ -197,6 +197,7 @@ registerAction('demolishBuilding', (game, a) => {
   const b = buildingById(s, a.id);
   if (!b) return no('Dieses Gebäude gibt es nicht mehr.');
   if (b.type === 'townhall') return no('Die Dorfhalle bleibt stehen.');
+  if (BUILDINGS[b.type]?.permanent) return no(`${BUILDINGS[b.type].name}: bleibt stehen.`);
   const def = BUILDINGS[b.type];
   if (b.construction?.kind === 'build') refund(game, buildingCost(def, 1), 1);
   else {

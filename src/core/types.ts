@@ -1,5 +1,8 @@
 // Gemeinsame Typen für Spiel-Logik und Inhalts-Datenbank.
 
+/** Drehung in Vierteldrehungen (0 = Tür nach +z) */
+export type Rot = 0 | 1 | 2 | 3;
+
 export type SkillId =
   | 'farming'
   | 'woodcutting'
@@ -76,7 +79,7 @@ export const SEASON_NAMES = ['Frühling', 'Sommer', 'Herbst', 'Winter'] as const
 // ——— Spielzustand ———
 
 /** Version des Spielstand-Formats (Migrationen in save.ts) */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface TreeEntity {
   id: number;

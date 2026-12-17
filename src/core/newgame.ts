@@ -1,8 +1,8 @@
 // Neue Partie: Startdorf im Talgrund mit Opa Tomas, Mira und einem Nachbarn.
 import { BUILDINGS, SKILL_IDS, START_REGION } from '../data';
-import { SAVE_VERSION, type GameState, type SkillId } from './types';
+import { SAVE_VERSION, type GameState, type Rot, type SkillId } from './types';
 import { generateWorld, initialRocks, initialTrees, type WorldMap } from './worldgen';
-import { buildOccupancy, canPlaceAt } from './placement';
+import { buildOccupancy, canPlaceAt, footprint } from './placement';
 import { createBuilding } from './buildingState';
 import { createVillager } from './people';
 import { housingAt } from './formulas';
@@ -20,12 +20,15 @@ export interface NewGameOptions {
 
 export const START_RESOURCES: Record<string, number> = { coins: 150, wood: 40, stone: 20, wheat: 10, bread: 10 };
 
-/** Startgebäude relativ zur Start-Lichtung (bevorzugte Lage, wird bei Bedarf verschoben) */
-const START_LAYOUT: [string, number, number][] = [
+/**
+ * Startdorf um den Dorfplatz: der Platz liegt mitten auf der Start-Lichtung, die übrigen Gebäude relativ zur
+ * Platz-Ecke (Kacheln) mit Tür zum Platz – Dorfhalle im Norden, Wohnhäuser im Westen und Osten, Feld im Südosten.
+ */
+const START_LAYOUT: [type: string, di: number, dj: number][] = [
   ['townhall', 0, -3],
-  ['house', -4, -2],
-  ['house', -4, 1],
-  ['field', 3, 1],
+  ['house', -3, 0],
+  ['house', 4, -1],
+  ['field', 3, 4],
 ];
 
 function makeId(): string {
@@ -44,15 +47,46 @@ function spiral(ci: number, cj: number, maxR: number, ok: (i: number, j: number)
   return null;
 }
 
+/** Drehung, mit der die Tür eines Gebäudes bei (i, j) am ehesten zum Punkt (px, pj) schaut */
+function facing(type: string, i: number, j: number, pi: number, pj: number): Rot {
+  let best: Rot = 0;
+  let bestDot = -Infinity;
+  for (const rot of [0, 1, 2, 3] as Rot[]) {
+    const [w, d] = footprint(BUILDINGS[type], rot);
+    const [fx, fz] = [[0, 1], [-1, 0], [0, -1], [1, 0]][rot];
+    const dx = pi - (i + w / 2);
+    const dz = pj - (j + d / 2);
+    const len = Math.hypot(dx, dz) || 1;
+    const dot = (fx * dx + fz * dz) / len;
+    if (dot > bestDot + 1e-6) {
+      bestDot = dot;
+      best = rot;
+    }
+  }
+  return best;
+}
+
 function placeStartBuildings(state: GameState, map: WorldMap): void {
+  const plazaSpot = spiral(map.start.i - 1, map.start.j - 1, 14, (i, j) =>
+    canPlaceAt(state, map, buildOccupancy(state), 'plaza', i, j, 0, { skipUnlock: true }).ok,
+  );
+  if (!plazaSpot) throw new Error('Kein Platz für den Dorfplatz im Startdorf');
+  const [pi, pj] = plazaSpot;
+  state.buildings.push(createBuilding(state.nextId++, 'plaza', pi, pj, 0, null, null));
+  // Platzmitte in Kachel-Koordinaten (Mitte der 3×3-Fläche)
+  const mi = pi + 1.5;
+  const mj = pj + 1.5;
   for (const [type, di, dj] of START_LAYOUT) {
     const occ = buildOccupancy(state);
-    const spot = spiral(map.start.i + di, map.start.j + dj, 14, (i, j) =>
-      canPlaceAt(state, map, occ, type, i, j, 0, { skipUnlock: true }).ok,
-    );
+    const door = type !== 'field';
+    let rot: Rot = 0;
+    const spot = spiral(pi + di, pj + dj, 14, (i, j) => {
+      rot = door ? facing(type, i, j, mi, mj) : 0;
+      return canPlaceAt(state, map, occ, type, i, j, rot, { skipUnlock: true }).ok;
+    });
     if (!spot) throw new Error(`Kein Platz für ${type} im Startdorf`);
     const def = BUILDINGS[type];
-    state.buildings.push(createBuilding(state.nextId++, type, spot[0], spot[1], 0, null, def.recipes[0] ?? null));
+    state.buildings.push(createBuilding(state.nextId++, type, spot[0], spot[1], rot, null, def.recipes[0] ?? null));
   }
 }
 
