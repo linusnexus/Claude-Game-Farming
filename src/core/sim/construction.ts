@@ -34,6 +34,7 @@ export function completeConstruction(game: Game, b: Building): void {
     if (s.stats[`built:${b.type}`] === 1 && def) addChronicle(game, `${def.name} wurde gebaut.`, 'hammer');
   }
   if (b.status === 'constructing') b.status = 'idle';
+  game.touchLayout();
   gainXp(game, 'architecture', Math.ceil(c.total * BUILD_XP_PER_SECOND));
   game.emit({ type: 'buildingChanged', building: b });
   if (def)

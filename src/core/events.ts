@@ -24,6 +24,8 @@ export type GameEvent =
   | { type: 'buildingChanged'; building: Building }
   | { type: 'buildingRemoved'; id: number }
   | { type: 'treeAdded'; tree: TreeEntity }
+  /** Ein junger Baum hat eine neue Größenstufe erreicht */
+  | { type: 'treeChanged'; tree: TreeEntity }
   | { type: 'treeRemoved'; id: number }
   | { type: 'rockRemoved'; id: number }
   | { type: 'villagerArrived'; villager: Villager }

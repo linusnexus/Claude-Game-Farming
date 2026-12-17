@@ -1,12 +1,11 @@
 // Spieler-Aktionen: jede Aktion prüft, ändert den Zustand und meldet Ereignisse.
-import { BUILDINGS, CROPS, REGIONS, RESOURCES, TREE_SPECIES } from '../data';
+import { BUILDINGS, RECIPES, REGIONS, RESOURCES, TREE_SPECIES } from '../data';
 import type { Game } from './game';
 import type { Building } from './types';
 import { buildingCost, constructionTime, workerSlots } from './formulas';
 import { canPlaceAt, footprint, regionUnlockedAt, type PlaceCheck } from './placement';
 import { lockReason, unlockHint, unlockMet, isUnlocked } from './conditions';
 import { createBuilding, isComplete } from './buildingState';
-import { getModifiers } from './modifiers';
 import { skillLevel, skillMultiplier } from './progression';
 import { BUYABLE, buyUnitPrice, canSell, sellQuote } from './market';
 import { hash2 } from './rng';
@@ -15,7 +14,6 @@ import {
   addResource,
   buildingById,
   bump,
-  centerOf,
   freeSpace,
   gainXp,
   missingFor,
@@ -27,6 +25,8 @@ import {
   villagerById,
 } from './helpers';
 import { completeConstruction } from './sim/construction';
+import { harvestNow, plantNow } from './sim/fields';
+import { isRunning } from './sim/production';
 
 export { footprint };
 
@@ -103,14 +103,6 @@ function storageFull(): ActionResult {
 function firstRecipe(game: Game, type: string): string | null {
   const def = BUILDINGS[type];
   return def.recipes.find((r) => isUnlocked(game.state, 'recipe', r)) ?? def.recipes[0] ?? null;
-}
-
-/** Ertrag einer reifen Pflanze (Forschung und Landwirtschafts-Level wirken mit) */
-export function harvestYield(game: Game, cropId: string): number {
-  const crop = CROPS[cropId];
-  if (!crop) return 0;
-  const mult = getModifiers(game.state).yield(cropId) * skillMultiplier(skillLevel(game.state, 'farming'));
-  return Math.max(1, Math.round(crop.yield * mult));
 }
 
 function skillXpFor(resource: string, amount: number): number {
@@ -278,8 +270,11 @@ registerAction('setRecipe', (game, a) => {
   const locked = lockReason(game.state, 'recipe', a.recipe);
   if (locked) return no(locked);
   if (b.recipe !== a.recipe) {
+    const old = b.recipe ? RECIPES[b.recipe] : undefined;
+    if (old && isRunning(b)) refund(game, old.inputs, 1);
     b.recipe = a.recipe;
     b.progress = 0;
+    b.status = 'idle';
   }
   game.emit({ type: 'buildingChanged', building: b });
   return OK;
@@ -304,37 +299,21 @@ function fieldOf(game: Game, id: number): Building | string {
 }
 
 registerAction('plantCrop', (game, a) => {
-  const s = game.state;
   const b = fieldOf(game, a.buildingId);
   if (typeof b === 'string') return no(b);
   if (b.crop) return no('Hier wächst schon etwas.');
-  const crop = CROPS[a.crop];
-  if (!crop) return no('Diese Pflanze kennen wir nicht.');
-  const locked = lockReason(s, 'crop', a.crop);
-  if (locked) return no(locked);
-  const missing = missingFor(s, crop.seedCost);
-  if (missing) return no(notEnough(missing));
-  pay(s, crop.seedCost);
-  b.crop = { id: crop.id, growth: 0 };
-  bump(s, 'sown');
+  const reason = plantNow(game, b, a.crop);
+  if (reason) return no(reason);
   game.emit({ type: 'buildingChanged', building: b });
   return OK;
 });
 
 registerAction('harvestField', (game, a) => {
-  const s = game.state;
   const b = fieldOf(game, a.buildingId);
   if (typeof b === 'string') return no(b);
   if (!b.crop) return no('Hier wächst gerade nichts.');
   if (b.crop.growth < 1) return no('Das ist noch nicht reif.');
-  const crop = CROPS[b.crop.id];
-  if (!crop) return no('Diese Pflanze kennen wir nicht.');
-  if (freeSpace(s, crop.resource) <= 0) return storageFull();
-  const got = addResource(game, crop.resource, harvestYield(game, crop.id), { at: centerOf(b) });
-  b.crop = null;
-  bump(s, 'harvest', got);
-  bump(s, `harvest:${crop.id}`, got);
-  gainXp(game, 'farming', skillXpFor(crop.resource, got));
+  if (harvestNow(game, b) === null) return storageFull();
   game.emit({ type: 'buildingChanged', building: b });
   return OK;
 });

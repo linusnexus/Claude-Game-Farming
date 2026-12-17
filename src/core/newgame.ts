@@ -97,7 +97,10 @@ export function newGame(opts: NewGameOptions): GameState {
 
   placeStartBuildings(state, map);
   const field = state.buildings.find((b) => b.type === 'field');
-  if (field) field.crop = { id: 'wheat', growth: 1 };
+  if (field) {
+    field.crop = { id: 'wheat', growth: 1 };
+    field.recipe = 'wheat';
+  }
 
   const rand = mulberry32(seed ^ 0x5eed);
   for (const character of ['tomas', 'mira', undefined]) state.villagers.push(createVillager(state, rand, { character, now }));

@@ -4,7 +4,7 @@ import { EventBus, type GameEvent } from './events';
 import { generateWorld, type WorldMap } from './worldgen';
 import { buildOccupancy } from './placement';
 import { applyAction, type Action, type ActionResult } from './actions';
-import { stepConstruction } from './sim/construction';
+import { simulate, type SimSummary } from './sim/tick';
 
 export interface GameOptions {
   /** Besuchsmodus: keine Aktionen, nur Zuschauen */
@@ -20,8 +20,10 @@ export class Game {
   readonly readOnly: boolean;
   /** Steigt bei jeder Änderung (für Oberflächen-Abos) */
   version = 0;
-  /** Steigt, wenn sich die Belegung der Kacheln ändert */
+  /** Steigt, wenn sich die Belegung der Kacheln oder die fertigen Gebäude ändern */
   layoutVersion = 0;
+  /** Beim Nachrechnen: keine schwebenden Anzeigen und Hinweise */
+  quiet = false;
   private occ: Int32Array | null = null;
   private listeners = new Set<() => void>();
 
@@ -38,13 +40,11 @@ export class Game {
     return r;
   }
 
-  /** Spielzeit bis `nowMs` vorrücken */
-  tick(nowMs: number): void {
-    const dt = (nowMs - this.state.lastTick) / 1000;
-    if (!(dt > 0)) return;
-    stepConstruction(this, dt);
-    this.state.lastTick = nowMs;
-    this.changed();
+  /** Spielzeit bis `nowMs` vorrücken (lange Abwesenheit wird in groben Schritten nachgerechnet) */
+  tick(nowMs: number): SimSummary {
+    const summary = simulate(this, this.state.lastTick, nowMs);
+    if (summary.seconds > 0) this.changed();
+    return summary;
   }
 
   subscribe(fn: () => void): () => void {
@@ -72,6 +72,7 @@ export class Game {
   }
 
   emit(e: GameEvent): void {
+    if (this.quiet && (e.type === 'gain' || e.type === 'toast')) return;
     this.events.emit(e);
   }
 }
