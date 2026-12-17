@@ -24,6 +24,8 @@ import { Forest } from './vegetation/Forest';
 import { Grass } from './vegetation/Grass';
 import { GroundDetails } from './vegetation/GroundDetails';
 import { BuildingLayer } from './buildings/BuildingLayer';
+import { VillagerLayer } from './characters/VillagerLayer';
+import { Bridge } from './terrain/Bridge';
 
 export type ViewMode = 'play' | 'intro' | 'backdrop';
 
@@ -63,6 +65,10 @@ export interface ViewInfo {
   details: number;
   /** gezeigte Gebäude (Baustellen eingeschlossen) */
   buildings: number;
+  /** sichtbare Bewohner (draußen, in Sichtweite) */
+  villagers: number;
+  /** alte Brücke: 'broken' vor, 'repaired' nach der Reparatur */
+  bridge: 'broken' | 'repaired' | null;
 }
 
 /** Spielzeit gilt als ruhig, wenn sie alle 250 ms fortgeschrieben wird */
@@ -95,8 +101,10 @@ export class WorldView {
   private details: GroundDetails | null = null;
   private boulders: Boulders | null = null;
   private buildings: BuildingLayer | null = null;
+  private villagers: VillagerLayer | null = null;
+  private bridge: Bridge | null = null;
   /** Spielstand hat sich geändert: beim nächsten Bild nachziehen */
-  private dirty = { trees: false, rocks: false, details: false, paint: false, buildings: false };
+  private dirty = { trees: false, rocks: false, details: false, paint: false, buildings: false, villagers: false };
   private readonly unsubscribe: () => void;
   private post: PostFX | null = null;
   private raf = 0;
@@ -149,17 +157,24 @@ export class WorldView {
         case 'treeAdded':
         case 'treeRemoved':
           this.dirty.trees = this.dirty.details = true;
+          this.villagers?.markDirty(false);
           break;
         case 'treeChanged':
           this.dirty.trees = true;
           break;
         case 'rockRemoved':
           this.dirty.rocks = this.dirty.details = true;
+          this.villagers?.markDirty(false);
           break;
         case 'buildingPlaced':
         case 'buildingChanged':
         case 'buildingRemoved':
           this.dirty.paint = this.dirty.details = this.dirty.buildings = true;
+          this.villagers?.markDirty(true);
+          break;
+        case 'villagerArrived':
+        case 'villagerChanged':
+          this.dirty.villagers = true;
           break;
       }
     });
@@ -232,6 +247,8 @@ export class WorldView {
       rocks: this.boulders?.rockCount ?? 0,
       details: this.details?.instanceCount ?? 0,
       buildings: this.buildings?.buildingCount ?? 0,
+      villagers: this.villagers?.visibleCount ?? 0,
+      bridge: this.bridge ? (this.bridge.repaired ? 'repaired' : 'broken') : null,
     };
   }
 
@@ -298,6 +315,11 @@ export class WorldView {
     // Gebäude, Baustellen, Feldpflanzen
     this.buildings = new BuildingLayer(this.env, this.game, s);
     this.scene.add(this.buildings.group);
+    // Bewohner mit Tagesablauf (finden Türen und Arbeitsplätze über die Gebäude-Ebene), alte Brücke
+    this.villagers = new VillagerLayer(this.env, this.game, this.buildings, s);
+    this.bridge = new Bridge(this.env, map, s);
+    this.bridge.sync(this.bridgeRepaired());
+    this.scene.add(this.villagers.group, this.bridge.group);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality);
   }
 
@@ -319,7 +341,7 @@ export class WorldView {
       this.scene.remove(f.group);
       f.dispose();
     }
-    for (const part of [this.forest, this.details, this.boulders, this.buildings]) {
+    for (const part of [this.forest, this.details, this.boulders, this.buildings, this.villagers, this.bridge]) {
       if (!part) continue;
       this.scene.remove(part.group);
       part.dispose();
@@ -333,6 +355,8 @@ export class WorldView {
     this.details = null;
     this.boulders = null;
     this.buildings = null;
+    this.villagers = null;
+    this.bridge = null;
     this.water = null;
     this.falls = [];
     this.post?.dispose();
@@ -365,6 +389,15 @@ export class WorldView {
       this.buildings?.sync();
       d.buildings = false;
     }
+    if (d.villagers) {
+      this.villagers?.sync();
+      d.villagers = false;
+    }
+    this.bridge?.sync(this.bridgeRepaired());
+  }
+
+  private bridgeRepaired(): boolean {
+    return (this.game.state.flags.bridge ?? 0) > 0;
   }
 
   private resize(): void {
@@ -402,6 +435,7 @@ export class WorldView {
     this.syncWorld();
     this.forest?.update();
     this.buildings?.update(dt, this.camera.position);
+    this.villagers?.update(dt, this.clock, this.camera.position);
     if (this.mode === 'backdrop' && !this.cam.isFlying) {
       this.orbit += dt * 0.03;
       this.cam.rotateBy(dt * 0.03, 0);

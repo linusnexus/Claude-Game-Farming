@@ -2,7 +2,8 @@
 // wartet bis die 3D-Welt das erste Bild gezeigt hat, speichert Bildschirmfotos und prüft, dass das Bild
 // nicht einfarbig ist (Himmel, Berge, Tal → deutliche Helligkeits-Unterschiede).
 //
-// Aufruf: npm run e2e        (SKIP_BUILD=1 überspringt den Build, E2E_URL=… testet eine laufende Seite)
+// Aufruf: npm run e2e        (SKIP_BUILD=1 überspringt den Build, E2E_URL=… testet eine laufende Seite,
+//                            E2E_ONLY=name1,name2 nur diese Fälle)
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -94,6 +95,30 @@ const CASES = [
       return out;
     },
   },
+  {
+    // Bewohner am Abend: Tagesablauf (Treffpunkt), Figuren nah, die alte Brücke über den Fluss
+    name: 'villagers-evening',
+    query: 'dev=1&skipIntro=1&quality=high&weather=clear&season=0&hour=18.5',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    settle: 4000,
+    setup: () => {
+      const w = window.__wolkental;
+      const th = w.game.state.buildings.find((b) => b.type === 'townhall');
+      const cam = w.view.cam;
+      // Treffpunkt vor der Tür der Dorfhalle (Tür nach Süden), Kamera schräg von Südwesten
+      const x = th ? (th.i - 32) * 2 + 3 : 0;
+      const z = th ? (th.j - 32) * 2 + 8 : 0;
+      const y = cam.groundHeight ? Math.max(0, cam.groundHeight(x, z)) : 0;
+      cam.jumpTo(cam.target.clone().set(x, y + 0.8, z), 13, -0.6, 0.45);
+    },
+    verify: () => {
+      const i = window.__wolkental.info();
+      const out = [];
+      if (!(i.villagers >= 3)) out.push(`nur ${i.villagers} Bewohner sichtbar`);
+      if (!i.bridge) out.push('Brücke fehlt');
+      return out;
+    },
+  },
 ];
 
 function log(...a) {
@@ -160,7 +185,7 @@ async function runCase(browser, base, c) {
   log(c.name, `bereit nach ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   if (c.setup) {
     await page.evaluate(c.setup);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(c.settle ?? 1500);
   }
   if (c.verify) problems.push(...(await page.evaluate(c.verify)));
   const info = await page.evaluate(() => window.__wolkental.info?.());
@@ -197,7 +222,8 @@ async function main() {
   });
   let failed = false;
   try {
-    for (const c of CASES) {
+    const only = process.env.E2E_ONLY?.split(',');
+    for (const c of only ? CASES.filter((x) => only.includes(x.name)) : CASES) {
       const problems = await runCase(browser, base, c);
       if (problems.length) {
         failed = true;
