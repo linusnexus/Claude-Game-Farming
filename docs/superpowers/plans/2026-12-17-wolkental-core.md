@@ -238,6 +238,16 @@ Werte: Lager-Kapazität `150 + 50·Dorfhalle + Σ 200·L^0.85 (Lagerhaus) + Fors
 
 - [ ] Test: `findPath` findet Weg um Wasser, bevorzugt Wege, gibt [] bei unerreichbar. Run → FAIL → Implementieren → PASS. Screenshot nah an Figuren. Commit.
 
+**Nachtrag Task 13 (17.12.2026, vom Nutzer gewünscht – natürliches Dorfzentrum und Schloss, Spec 7.2/7.3):**
+Dorfplatz `plaza` (3×3, einzigartig, begehbar, Stufen) in `src/data/buildings.ts`; neue Partie legt ihn in die Mitte der
+Start-Lichtung, Dorfhalle und Häuser drumherum mit Türen zum Platz (`src/core/newgame.ts`); reine Logik für Platzmitte und
+Trampelpfade (`src/core/village.ts`); Migration für alte Spielstände (`src/core/save.ts`); Modell mit Pflaster, Dorflinde,
+Rundbank, Brunnen und Stufen-Schmuck (`BuildingFactory.ts`); organischer Pflasterrand und Trampelpfade in `GroundPaint.ts`;
+Bewohner treffen sich bevorzugt dort und laufen über Platz und Pfade (`routine.ts`). Schloss auf einem Felsgipfel des
+Gebirgsrings (`src/world/scenery/Castle.ts`), in `WorldView` eingebunden. Tests: Platz in der Mitte mit Türen zum Platz,
+Migration, Platz nicht überbaubar, Platz und Pfade begehbar und billig, Pfade verbinden Häuser mit dem Platz; Schloss steht
+auf dem Gipfel, liegt im Blickfeld der Startkamera und ist deterministisch.
+
 ### Task 14: Wetter und Effekte
 
 **Files:** Create `src/world/fx/Weather.ts`, `Particles.ts`, `LightShafts.ts` · Regen (Streifen + Nässe), Schnee (Flocken + `uSnow`), Nebelbänke, Blüten/Blätter, Glühwürmchen, Pollen, Rauch, Lichtstrahlen, Ernte-/Level-Funkeln. Prüfung: Screenshots `?weather=rain`, `?weather=snow&season=3`, `?hour=20`. Commit.

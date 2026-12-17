@@ -100,6 +100,10 @@ api/       Vercel-Funktionen (Mit Claude anmelden)
   Wolkenmeer, tief darunter glitzert das Meer. Im Norden gigantische Schneegipfel mit Wasserfällen, im Osten und Westen
   Hügel mit flachen Terrassen (dort erscheinen die Dörfer der Clan-Mitglieder, siehe 7.12). Farbwelt: sattes Grün,
   türkisblaues Wasser, Kirschblüten-Rosa, bunte Blumenwiesen, warmes goldenes Licht, weiße Wolkenbänke.
+- **Schloss auf dem Berg (Nachtrag 17.12.2026, vom Nutzer gewünscht):** Auf einem Felsgipfel im Gebirgsring über dem Tal
+  thront ein altes Schloss: helle Mauern, spitze Turmdächer, Wehrgang, Torhaus mit Treppe den Fels hinauf, wehende Banner;
+  nachts leuchten die Fenster warm. Vom Dorf aus gut sichtbar, mit Luftperspektive (leichter Dunst), bei Sonnenuntergang
+  im Gegenlicht. Vorerst reine Kulisse; später Story-Ort (Roadmap).
 
 ### 7.3 Gebäude und Upgrades
 - ~25 Gebäudetypen + ~12 Dekorationen (siehe Datenbank): Dorfhalle, Wohnhaus, Holzfäller, Förster, Steinbruch, Feld,
@@ -110,6 +114,15 @@ api/       Vercel-Funktionen (Mit Claude anmelden)
   Geschwindigkeit `L^0.6`. Sichtbare Optik-Stufen bei 1/5/10/25/50/100/250/500/1000 (größer, Stein statt Holz,
   zweites Stockwerk, Blumenkästen, Laternen, Banner, goldene/leuchtende Akzente).
 - Bauen und Aufwerten dauert kurze Echtzeit (Sekunden → Minuten, wächst moderat), mehrere Bauaufträge parallel nach Forschung.
+
+- **Natürliches Dorfzentrum (Nachtrag 17.12.2026, vom Nutzer gewünscht):** Das Dorf wächst um einen Dorfplatz herum.
+  Der Platz ist unregelmäßig mit Kopfstein gepflastert (organischer Rand, Gras in den Fugen), in der Mitte steht die alte
+  Dorflinde mit Rundbank, daneben ein Brunnen. Dorfhalle und erste Häuser stehen am Platz und schauen mit der Tür zu ihm;
+  geschwungene Trampelpfade führen von den Türen der Häuser und Werkstätten zum Platz. Der Dorfplatz ist ein eigenes,
+  einzigartiges Gebäude (`plaza`): zu Spielbeginn gesetzt, versetzbar, nicht abreißbar, begehbar; er wächst mit seinen
+  Stufen (mehr Pflaster, Blumen, Laternen, Wimpelketten, später Springbrunnen und Musikpavillon), erhöht die Schönheit in
+  seiner Umgebung und ist abends der Lieblingstreffpunkt der Bewohner. Ältere Spielstände bekommen ihn per Migration vor
+  der Dorfhalle.
 
 ### 7.4 Ressourcen und Produktionsketten
 - ~35 Ressourcen in Stufen: Rohstoffe (Holz, Stein, Lehm, Erz, Feldfrüchte, Waldbeeren, Kräuter, Fisch, Eier, Milch,

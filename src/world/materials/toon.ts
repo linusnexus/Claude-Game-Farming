@@ -136,6 +136,10 @@ export interface ToonOptions {
   side?: Side;
   /** Stärke des Randlichts (Standard 1) */
   rim?: number;
+  /** Ecken-Attribut aFlat (0–1): flach gemalte Teile wie Augen und Mund ohne Schattenstufen */
+  flat?: boolean;
+  /** Atelier-Licht für Porträts und Symbole: keine Wolkenschatten, kein Abendschatten, kein Dunst */
+  studio?: boolean;
 }
 
 const VERTEX = /* glsl */ `
@@ -150,8 +154,15 @@ ${ENV_PARS}
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying float vWindTip;
+#ifdef FLAT_ATTR
+  attribute float aFlat;
+  varying float vFlat;
+#endif
 
 void main() {
+  #ifdef FLAT_ATTR
+    vFlat = aFlat;
+  #endif
   #include <color_vertex>
   #include <morphcolor_vertex>
   #include <batching_vertex>
@@ -230,6 +241,9 @@ ${TOON_LIB}
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying float vWindTip;
+#ifdef FLAT_ATTR
+  varying float vFlat;
+#endif
 
 void main() {
   #include <logdepthbuf_fragment>
@@ -242,7 +256,11 @@ void main() {
     n *= gl_FrontFacing ? 1.0 : -1.0;
   #endif
   vec3 v = normalize(cameraPosition - vWorldPos);
-  float sh = getShadowMask() * cloudShadow(vWorldPos) * duskLight(vWorldPos);
+  #ifdef STUDIO
+    float sh = 1.0;
+  #else
+    float sh = getShadowMask() * cloudShadow(vWorldPos) * duskLight(vWorldPos);
+  #endif
   vec3 albedo = base.rgb;
   // Nässe: dunkler und satter
   albedo *= 1.0 - uWet * 0.18 * smoothstep(0.2, 0.9, n.y);
@@ -251,8 +269,17 @@ void main() {
     albedo = mix(albedo, RGB(246, 250, 255), sn);
   #endif
   vec3 col = toonShade(albedo, n, v, sh, uRim);
+  #ifdef FLAT_ATTR
+    // flach gemalt (Augen, Mund): wie im vollen Licht, nur im Schatten etwas gedämpft
+    float smx = max(max(uSunColor.r, uSunColor.g), max(uSunColor.b, 1e-4));
+    vec3 sunT = smx * mix(vec3(1.0), uSunColor / smx, 0.75);
+    vec3 flatCol = albedo * (uAmbientSky * 0.35 + sunT) * (0.55 + 0.45 * sh);
+    col = mix(col, flatCol, vFlat);
+  #endif
   col += uEmissiveColor * uEmissiveNight * uNight * base.rgb;
-  col = applyAtmosphere(col, vWorldPos);
+  #ifndef STUDIO
+    col = applyAtmosphere(col, vWorldPos);
+  #endif
   gl_FragColor = vec4(col, base.a);
 }
 `;
@@ -267,6 +294,8 @@ export function createToonMaterial(env: EnvLike, opts: ToonOptions = {}): Shader
   if (opts.wind === 'tree') defines.WIND_TREE = '';
   if (opts.wind === 'grass') defines.WIND_GRASS = '';
   if (opts.snow) defines.SNOW = '';
+  if (opts.flat) defines.FLAT_ATTR = '';
+  if (opts.studio) defines.STUDIO = '';
   const side = opts.side ?? FrontSide;
   if (side === DoubleSide) defines.DOUBLE_SIDED = '';
   const mat = new ShaderMaterial({
