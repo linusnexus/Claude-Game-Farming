@@ -36,7 +36,8 @@ mit eigenen Anime-Shadern; React-Overlay (`src/app`) für Menüs; Supabase für 
 5. Beschädigter oder alter Spielstand in localStorage → Migration bzw. Sicherungskopie + Neustart statt weißer Seite → Test in Task 8.
 6. Clan-Daten: Nicht-Mitglieder dürfen fremde Dorf-Schnappschüsse und die Pinnwand nicht lesen; zweiter Clan, voller Clan (30), geschlossener Clan ohne Code → abgelehnt → Tests (PGlite + RLS) in Task 21.
 7. Mit Claude anmelden: falscher/fehlender state, falsches iss/aud/nonce, abgelaufenes ID-Token, manipuliertes Cookie, bestehendes E-Mail-Konto ohne `email_verified` → keine Sitzung, deutsche Fehlermeldung → Tests in Task 20.
-(Zusätzlich: Tab im Hintergrund → beim Zurückkehren Aufholen wie offline (Task 8); WebGL-Kontextverlust → Meldung + Neuaufbau (Task 23).)
+8. Geschenke/Spenden: Geschenk an Nicht-Mitglied, 11. Geschenk am Tag, Wert über Tagesgrenze, doppeltes Annehmen auf zwei Geräten, Spende an eigene Anfrage → abgelehnt bzw. nur einmal gutgeschrieben → Tests in Task 22.
+(Zusätzlich: Tab im Hintergrund → beim Zurückkehren Aufholen wie offline (Task 8); WebGL-Kontextverlust → Meldung + Neuaufbau (Task 24).)
 
 ---
 
@@ -121,6 +122,14 @@ Werte: Ressourcen, Gebäude, Rezepte, Pflanzen gemäß Spec 7.3–7.5 (≈38 Res
 - [ ] Step 2: Run → FAIL.
 - [ ] Step 3: Implementieren (Rauschen: eigenes 2D-Simplex in `rng.ts`, seedbar).
 - [ ] Step 4: Run → PASS. Commit.
+
+**Nachtrag Task 3 (17.12.2026, Referenzskizze – nur Umgebung):** In `worldgen.ts` Südkante und Nachbar-Terrassen ergänzen.
+`SOUTH_EDGE_Z = 66` (Felskante hinter Kachelreihe 63), dahinter fällt das Gelände bis −90 ab; `SEA_LEVEL = -70`, `CLOUD_LEVEL = -28`
+(Wolkenmeer, Darstellung in Task 10); `SOUTH_FALL = { x, z, top, bottom, width }` (Seeüberlauf als Wasserfall über die Kante);
+`NEIGHBOR_SITES: { x: number; z: number; radius: number; height: number }[]` (8 flache Terrassen in den Ost-/West-/Nord-Hügeln,
+Mittelpunkt 90–200 Einheiten vom Ursprung, Radius 22). Tests: `worldHeight(0, 140) < CLOUD_LEVEL`; `worldHeight(400, 300) > 60`
+bleibt; jede Terrasse ist flach (Höhenspanne < 1,5 innerhalb 0,7 × Radius), liegt über dem Talboden (height > 4) und außerhalb
+des Rasters; Terrassen überlappen sich nicht; Seeüberlauf: Kachelreihe 63 unter dem Fall ist Wasser.
 
 ### Task 4: GameState, neue Partie, Aktionen, Ereignisse
 
@@ -304,17 +313,28 @@ Werte: Lager-Kapazität `150 + 50·Dorfhalle + Σ 200·L^0.85 (Lagerhaus) + Fors
 - [ ] Step 1: Tests SQL mit PGlite (Stub `auth.users`, `auth.uid()` über `set_config('request.jwt.claim.sub', …)`, Rolle `authenticated` per `SET ROLE`): Gründen → Anführer + `member_count = 1`; zweiter Clan → Fehler; geschlossener Clan ohne Code → Fehler, mit Code → ok; 31. Mitglied → „Der Clan ist voll“; Nicht-Mitglied liest fremden Schnappschuss/Pinnwand → 0 Zeilen; Mitglied → sichtbar; Anführer verlässt → Führung an dienstältestes Mitglied; letzter verlässt → Clan gelöscht; Herz zweimal am selben Tag → `false`, Zähler +1; Nachricht mit 201 Zeichen → Fehler; Nicht-Anführer `kick_member` → Fehler. Tests TS: `makeSnapshot` enthält Dorfname/Level, `visitGame` → readOnly und nachsimuliert.
 - [ ] Step 2–4: FAIL → Implementieren → PASS. Prüfung (e2e mit Fake-Dienst `?dev=1&fakeClan=1`): Clan-Panel öffnen, Mitglied antippen → Besuchs-Leiste „Zu Besuch in …“, „Nach Hause“ kehrt zurück. Commit.
 
-### Task 22: Audio
+### Task 22: Clan-Nachbarn in der Welt, Geschenke und Spenden
+
+**Files:** Create `supabase/migrations/004_gifts.sql`, `src/services/gifts.ts`, `src/world/neighbors/NeighborLayer.ts`, `src/world/neighbors/Nameplates.ts`, `src/app/panels/{GiftPanel,DonationsPanel}.tsx`; Modify `src/core/actions.ts`, `src/app/panels/ClanPanel.tsx`; Tests `tests/services/gifts.sql.test.ts` (PGlite), `tests/core/gifts.test.ts`.
+
+**Interfaces:**
+- SQL: `clan_gifts(id bigserial, clan_id, from_user, to_user, from_name, items jsonb, message text check (char_length <= 120), value int, created_at, claimed_at)`, `clan_requests(id bigserial, clan_id, user_id, user_name, resource, amount int, filled int, created_at, closes_at, closed bool)`, `clan_donations(id bigserial, request_id, to_user, from_user, from_name, resource, amount int, created_at, claimed_at)`. RPCs `security definer`: `send_gift(p_to uuid, p_items jsonb, p_message text, p_value int, p_level int) returns bigint` (gleicher Clan, nicht an sich selbst, ≤ 10 Geschenke je Tag, Tageswert ≤ 50 · Level), `claim_gifts() returns setof clan_gifts` (Zeilensperre, setzt `claimed_at`), `create_request(p_resource text, p_amount int, p_level int, p_name text) returns bigint` (eine offene Anfrage, 8 h Abstand, Menge ≤ 10 · Level + 20, schließt nach 24 h), `donate(p_request bigint, p_amount int, p_name text) returns int` (gleicher Clan, nicht eigene, kappt auf Restmenge, gibt gespendete Menge zurück), `claim_donations() returns setof clan_donations`.
+- Kern-Aktionen: `sendGift { items: Cost }` (prüft Bestand, zieht ab; UI ruft sie erst nach Server-Erfolg auf), `receiveItems { items: Cost; from: string; kind: 'gift' | 'donation' }` (ohne Lagergrenze, Chronik-Eintrag, Toast), `donateItems { resource: string; amount: number }` (zieht ab, Gemeinschafts-XP 2 je Einheit, Dankeschön-Taler = Wert × 0,25). `giftValue(items: Cost): number` (Σ basePrice × Menge), `giftDailyLimit(level: number): number` (= 50 · level), `requestMax(level: number): number` (= 10 · level + 20).
+- Welt: `NeighborLayer.show(neighbors: { userId: string; playerName: string; villageName: string; level: number; state: GameState }[])` setzt je Nachbar einen 24×24-Kachel-Ausschnitt um dessen Dorfhalle auf eine Terrasse aus `NEIGHBOR_SITES` (einfachere Detailstufe ab 150 Einheiten Abstand); `Nameplates` (HTML-Overlay, an die 3D-Position projiziert, mit Abstand verkleinert, antippbar → `onPick(userId)`).
+- [ ] Step 1: Tests SQL: Geschenk an Nicht-Mitglied → Fehler; 11. Geschenk am Tag → Fehler; Tageswert überschritten → Fehler; `claim_gifts` zweimal → beim zweiten Mal leer; zweite Anfrage innerhalb 8 h → Fehler; Spende an eigene Anfrage → Fehler; Spende über Restmenge → gekappt, Anfrage geschlossen. Tests Kern: `sendGift` ohne genug Ressourcen → false ohne Abzug; `receiveItems` fügt über die Lagergrenze hinzu + Chronik; `donateItems` gibt Gemeinschafts-XP und Taler; `giftValue`/`giftDailyLimit`/`requestMax` liefern die Formeln.
+- [ ] Step 2–4: FAIL → Implementieren → PASS. Prüfung (e2e mit Fake-Dienst `?dev=1&fakeClan=1`): zwei Nachbardörfer mit Namensschildern sichtbar; Antippen → Menü „Besuchen“, „Geschenk“, „Herz“. Commit.
+
+### Task 23: Audio
 
 **Files:** Create `src/world/audio/AudioEngine.ts` · Generative Musik (ruhige Pads + pentatonische Melodie, Hall), Natur-Ambiente (Wind, Vögel tags, Grillen nachts, Regen, Fluss), UI-Klänge; Lautstärke Musik/Umgebung/Effekte; Start nach erster Geste. Prüfung: keine Konsolenfehler, Mute funktioniert. Commit.
 
-### Task 23: Leistung, Mobil-Feinschliff, Balance-Skript
+### Task 24: Leistung, Mobil-Feinschliff, Balance-Skript
 
 **Files:** Modify `quality.ts`, `WorldView.ts`; Create `public/manifest.webmanifest`, `public/icon.svg`, `scripts/balance.ts`
 
 - Dynamische Auflösung (FPS < 28 → DPR runter), `webglcontextlost` → Overlay + Neuaufbau, Draw-Call-Budget (`renderer.info.render.calls` < 350 bei high), Balance-Skript druckt geschätzte Zeiten bis Level 10/25/50/100/250/500/1000. Commit.
 
-### Task 24: Doku, Endkontrolle, Push
+### Task 25: Doku, Endkontrolle, Push
 
 **Files:** Create `README.md`, `docs/SETUP.md`
 

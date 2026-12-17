@@ -94,6 +94,13 @@ api/       Vercel-Funktionen (Mit Claude anmelden)
   Ostwiese (über die alte Brücke, Story), Nordwald, Seeufer, Bergfuß (Minen), Wasserfallhain (Schrein, Story),
   Passstraße (Händler, Story).
 
+- **Welt-Umgebung (Nachtrag 17.12.2026, nach der Referenzskizze des Nutzers `docs/reference/weltkarte-referenz.jpg` –
+  übernommen werden nur Grafik, Farben und Umgebung, nicht Wege, Zonen-Aufteilung oder Gebäude-Anordnung):** Das Tal liegt
+  auf einem hohen Plateau. Im Süden endet es an einer Felskante; der Bergsee läuft dort als großer Wasserfall in ein
+  Wolkenmeer, tief darunter glitzert das Meer. Im Norden gigantische Schneegipfel mit Wasserfällen, im Osten und Westen
+  Hügel mit flachen Terrassen (dort erscheinen die Dörfer der Clan-Mitglieder, siehe 7.12). Farbwelt: sattes Grün,
+  türkisblaues Wasser, Kirschblüten-Rosa, bunte Blumenwiesen, warmes goldenes Licht, weiße Wolkenbänke.
+
 ### 7.3 Gebäude und Upgrades
 - ~25 Gebäudetypen + ~12 Dekorationen (siehe Datenbank): Dorfhalle, Wohnhaus, Holzfäller, Förster, Steinbruch, Feld,
   Brunnen, Lagerhaus, Windmühle, Bäckerei, Sägewerk, Hühnerstall, Kuhstall, Schafweide, Weberei, Dorfküche, Teehaus,
@@ -174,6 +181,18 @@ api/       Vercel-Funktionen (Mit Claude anmelden)
 - **Clan-Pinnwand:** kurze Nachrichten (max. 200 Zeichen), nur für Mitglieder sichtbar.
 - **Dorf-Schnappschuss:** beim Cloud-Speichern wird zusätzlich ein Schnappschuss des Dorfes gespeichert (Spielstand ohne
   E-Mail o. ä.), den nur Mitglieder desselben Clans lesen dürfen (Row Level Security).
+- **Clan-Nachbarn in deiner Welt** (Nachtrag 17.12.2026): Bis zu 8 Mitglieder erscheinen als Nachbardörfer auf den
+  Terrassen rund um dein Tal – echtes 3D aus ihrem letzten Schnappschuss (Ausschnitt um ihre Dorfhalle, in der Ferne
+  einfachere Detailstufe), jeweils mit schwebendem Namensschild „{Spieler} · {Dorf} · Lv {n}“. Antippen: Besuchen,
+  Geschenk senden, Herz geben.
+- **Geschenke:** Ressourcen (keine Sternsplitter) mit kurzer Nachricht an ein Clan-Mitglied schicken. Der Empfänger nimmt
+  sie beim nächsten Öffnen an („Mira hat dir 20 Brot geschenkt“). Tagesgrenze pro Absender: höchstens 10 Geschenke und
+  ein Gesamtwert von 50 × Dorflevel Talern, damit es freundlich bleibt.
+- **Spenden-Anfragen:** Jedes Mitglied kann alle 8 Stunden eine Anfrage stellen (eine Ressource, Menge nach Dorflevel).
+  Andere spenden Teilmengen; Spender bekommen Gemeinschafts-XP und Taler als Dankeschön; die Anfrage schließt, wenn sie
+  erfüllt ist oder nach 24 Stunden. Der Anfragende nimmt die Spenden an wie Geschenke.
+- Fairness: Es gibt kein PvP und keine Ranglisten mit Echtgeld; der Server begrenzt Mengen je Tag und verhindert doppeltes
+  Annehmen (Annahme per RPC mit Zeilensperre).
 - Gastmodus/ohne Supabase: der Clan-Bereich erklärt, dass man dafür ein Konto braucht.
 - Später (Roadmap): Clan-Aufträge, Handel und Geschenke zwischen Mitgliedern, Clan-Feste.
 
@@ -220,6 +239,12 @@ Kapitel sind Daten (Auslöser, Dialoge, Ziele, Belohnungen, Weltveränderungen);
   Schichten/Accessoires, Lauf- und Arbeitsanimation; eine Zeichnung pro Figur (Performance).
 - **Mikrodetails:** Schmetterlinge, Vögel auf Dächern, Libellen, Glühwürmchen, Rauch, Blätter im Fluss, Schilder.
 - **Kamera:** erhöhte Perspektive, Drehen/Zoomen (Pinch), Zoom von Nahansicht bis Bergpanorama.
+- **Referenz-Look (Nachtrag):** Farben und Detaildichte wie in der Referenzskizze: Wasserfälle über moosige Felskanten mit
+  Gischt und Wolkenbänken, Kirschbäume im Vordergrund, Blumenteppiche, leuchtende Dachfarben (rot, blau, orange). Die
+  Dorfhalle wächst über die Optik-Stufen zu einer kleinen Burg mit blauen Turmdächern; der Marktplatz bekommt bunte
+  Marktstände.
+- **Clan-Nachbarn:** Nachbardörfer auf den Terrassen mit Namensschildern (immer lesbar, mit Abstand kleiner werdend).
+
 - Grenze: prozedural statt handgemalt; Qualitätsstufen regeln Dichte, Schatten, Nachbearbeitung.
 
 ## 10. Konto, Speichern, Deployment
