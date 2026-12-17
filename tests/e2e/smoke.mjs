@@ -1,0 +1,169 @@
+// Rauchtest im echten Browser: baut das Spiel, startet `vite preview`, lädt die Seite auf Desktop und Handy,
+// wartet bis die 3D-Welt das erste Bild gezeigt hat, speichert Bildschirmfotos und prüft, dass das Bild
+// nicht einfarbig ist (Himmel, Berge, Tal → deutliche Helligkeits-Unterschiede).
+//
+// Aufruf: npm run e2e        (SKIP_BUILD=1 überspringt den Build, E2E_URL=… testet eine laufende Seite)
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const outDir = path.join(root, 'artifacts', 'e2e');
+const VITE = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
+const PORT = Number(process.env.E2E_PORT ?? 4791);
+const READY_TIMEOUT = Number(process.env.E2E_TIMEOUT ?? 180000);
+/** Mindest-Standardabweichung der Helligkeit (0–255) und Mindestzahl verschiedener Farben */
+const MIN_STDDEV = 10;
+const MIN_COLORS = 64;
+
+const CASES = [
+  {
+    name: 'desktop',
+    query: 'dev=1&skipIntro=1&quality=high&hour=15.5',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+  },
+  {
+    name: 'phone',
+    query: 'dev=1&skipIntro=1&quality=medium&hour=9',
+    context: { ...devices['iPhone 13'] },
+  },
+  {
+    // ganz herausgezoomt kurz vor Sonnenuntergang: Himmel, Berge, Tal und Abendrot in einem Bild
+    name: 'panorama-sunset',
+    query: 'dev=1&skipIntro=1&quality=high&weather=clear',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    setup: () => {
+      const view = window.__wolkental.view;
+      view.dev.hour = view.clock.sunset - 0.2;
+      view.cam.jumpTo(view.cam.target.clone(), 170, 1.55, 0.5);
+    },
+  },
+];
+
+function log(...a) {
+  console.log('[e2e]', ...a);
+}
+
+async function waitForServer(url, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return;
+    } catch {
+      /* Server startet noch */
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`Server unter ${url} antwortet nicht`);
+}
+
+/** Helligkeits-Statistik eines PNG, im Browser dekodiert (keine Zusatzpakete nötig) */
+async function imageStats(page, png) {
+  const dataUrl = 'data:image/png;base64,' + png.toString('base64');
+  return page.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const w = Math.min(img.width, 640);
+    const h = Math.round((img.height * w) / img.width);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    let sum = 0;
+    let sum2 = 0;
+    const colors = new Set();
+    const n = w * h;
+    for (let p = 0; p < d.length; p += 4) {
+      const l = 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2];
+      sum += l;
+      sum2 += l * l;
+      colors.add(((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3));
+    }
+    const mean = sum / n;
+    return { mean, stddev: Math.sqrt(Math.max(0, sum2 / n - mean * mean)), colors: colors.size };
+  }, dataUrl);
+}
+
+async function runCase(browser, base, c) {
+  const context = await browser.newContext(c.context);
+  const page = await context.newPage();
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(`Seitenfehler: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(`Konsole: ${m.text()}`);
+  });
+  const url = `${base}/?${c.query}`;
+  log(c.name, '→', url);
+  const t0 = Date.now();
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__wolkental?.ready === true, null, { timeout: READY_TIMEOUT, polling: 250 });
+  log(c.name, `bereit nach ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  if (c.setup) {
+    await page.evaluate(c.setup);
+    await page.waitForTimeout(1500);
+  }
+  const info = await page.evaluate(() => window.__wolkental.info?.());
+  const png = await page.screenshot();
+  writeFileSync(path.join(outDir, `${c.name}.png`), png);
+  const stats = await imageStats(page, png);
+  log(c.name, 'Bild:', JSON.stringify(stats), 'Info:', JSON.stringify(info));
+  if (stats.stddev < MIN_STDDEV) problems.push(`Bild fast einfarbig (Standardabweichung ${stats.stddev.toFixed(1)})`);
+  if (stats.colors < MIN_COLORS) problems.push(`zu wenige Farben (${stats.colors})`);
+  await context.close();
+  return problems;
+}
+
+async function main() {
+  mkdirSync(outDir, { recursive: true });
+  let server = null;
+  let base = process.env.E2E_URL;
+  if (!base) {
+    if (!process.env.SKIP_BUILD) {
+      log('baue …');
+      const b = spawnSync(process.execPath, [VITE, 'build', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit' });
+      if (b.status !== 0) throw new Error('Build fehlgeschlagen');
+    }
+    // vite direkt starten (nicht über npx), damit das Beenden den Server wirklich stoppt
+    server = spawn(process.execPath, [VITE, 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
+      cwd: root,
+      stdio: 'ignore',
+    });
+    base = `http://127.0.0.1:${PORT}`;
+    await waitForServer(base, 30000);
+  }
+  const browser = await chromium.launch({
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  });
+  let failed = false;
+  try {
+    for (const c of CASES) {
+      const problems = await runCase(browser, base, c);
+      if (problems.length) {
+        failed = true;
+        for (const p of problems) console.error(`[e2e] ${c.name}: ${p}`);
+      } else log(c.name, 'OK');
+    }
+  } finally {
+    await browser.close();
+    server?.kill('SIGTERM');
+  }
+  if (failed) {
+    console.error('[e2e] FEHLGESCHLAGEN');
+    process.exit(1);
+  }
+  log('alle Fälle bestanden – Bilder in', path.relative(root, outDir));
+}
+
+main().catch((e) => {
+  console.error('[e2e]', e?.message ?? e);
+  process.exit(1);
+});

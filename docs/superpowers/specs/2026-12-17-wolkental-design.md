@@ -243,6 +243,10 @@ Kapitel sind Daten (Auslöser, Dialoge, Ziele, Belohnungen, Weltveränderungen);
   Gischt und Wolkenbänken, Kirschbäume im Vordergrund, Blumenteppiche, leuchtende Dachfarben (rot, blau, orange). Die
   Dorfhalle wächst über die Optik-Stufen zu einer kleinen Burg mit blauen Turmdächern; der Marktplatz bekommt bunte
   Marktstände.
+- **Farbtiefe (Nachtrag 17.12.2026, vom Nutzer betont):** Farben und besonders die Sonnenuntergänge sollen schöne, tiefe,
+  satte Farben haben: glühendes Orange und Rot am Horizont, Magenta und Rosa darüber, tiefes Violett und Blau zum Zenit;
+  Wolken leuchten abends orange-rosa mit violetten Schattenseiten; die blaue Stunde ist tief indigo. Tagsüber kräftiges
+  Himmelsblau und sattes Grün. Tonemapping und Grading dürfen die Farben nicht auswaschen (Sättigung bleibt erhalten).
 - **Clan-Nachbarn:** Nachbardörfer auf den Terrassen mit Namensschildern (immer lesbar, mit Abstand kleiner werdend).
 
 - Grenze: prozedural statt handgemalt; Qualitätsstufen regeln Dichte, Schatten, Nachbearbeitung.

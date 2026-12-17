@@ -1,7 +1,108 @@
+// Vorläufiger Einstieg: lädt den lokalen Spielstand (oder beginnt neu) und zeigt die 3D-Welt.
+// Menüs, Intro und Speichern folgen mit dem Oberflächen-Gerüst.
+import { useEffect, useRef, useState } from 'react';
+import { Game } from '../core/game';
+import { newGame } from '../core/newgame';
+import { catchUp, deserialize } from '../core/save';
+import { LOCAL_SAVE_KEY, LocalSaveStore, browserStorage } from '../services/saveStores';
+import { WorldView } from '../world/WorldView';
+import { detectQuality } from '../world/quality';
+import { readDevParams } from './devParams';
+import { T } from './i18n';
+
+declare global {
+  interface Window {
+    __wolkental?: { readonly ready: boolean; game: Game; view: WorldView; info: () => unknown };
+  }
+}
+
+function hasWebGL2(): boolean {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    return false;
+  }
+}
+
+async function loadGame(): Promise<Game> {
+  const store = new LocalSaveStore(LOCAL_SAVE_KEY, browserStorage());
+  let state = null;
+  try {
+    const rec = await store.load();
+    state = rec ? deserialize(rec.data) : null;
+  } catch {
+    // Stand aus einer neueren Version oder unlesbar: dieses Mal neu beginnen, nichts überschreiben
+    state = null;
+  }
+  const game = new Game(state ?? newGame({ playerName: T.defaultPlayer, villageName: T.defaultVillage }));
+  catchUp(game, Date.now());
+  return game;
+}
+
 export function App() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!hasWebGL2()) {
+      setError(T.noWebGL);
+      return;
+    }
+    const params = readDevParams(window.location.search);
+    let view: WorldView | null = null;
+    let cancelled = false;
+    loadGame()
+      .then((game) => {
+        if (cancelled) return;
+        view = new WorldView(canvas, game, {
+          quality: params.quality ?? detectQuality(),
+          dev: { hour: params.hour, season: params.season, weather: params.weather },
+        });
+        const v = view;
+        v.onReady(() => setReady(true));
+        v.start();
+        if (params.dev) {
+          window.__wolkental = {
+            get ready() {
+              return v.ready;
+            },
+            game,
+            view: v,
+            info: () => v.info(),
+          };
+        }
+      })
+      .catch((e: unknown) => {
+        console.error(e);
+        setError(T.startFailed);
+      });
+    return () => {
+      cancelled = true;
+      view?.dispose();
+    };
+  }, []);
+
   return (
-    <div className="boot-screen">
-      <h1>Wolkental</h1>
-    </div>
+    <>
+      <canvas ref={canvasRef} className="world-canvas" />
+      {!ready && !error && (
+        <div className="boot-screen">
+          <h1>{T.appName}</h1>
+          <p>{T.booting}</p>
+        </div>
+      )}
+      {error && (
+        <div className="boot-screen boot-error">
+          <h1>{T.appName}</h1>
+          <p>{error}</p>
+          <button type="button" onClick={() => window.location.reload()}>
+            {T.reload}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

@@ -35,3 +35,49 @@ textarea {
   place-items: center;
   height: 100%;
 }
+
+.world-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+}
+
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  align-content: center;
+  gap: 0.6rem;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 30%, #2c3f9e 0%, #161f5c 55%, #050b24 100%);
+}
+
+.boot-screen h1 {
+  margin: 0;
+  font-size: clamp(2.4rem, 8vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff4e2;
+  text-shadow: 0 0.15em 0.6em rgba(255, 90, 40, 0.55);
+}
+
+.boot-screen p {
+  margin: 0;
+  opacity: 0.85;
+  padding: 0 1.5rem;
+}
+
+.boot-error button {
+  justify-self: center;
+  margin-top: 0.8rem;
+  padding: 0.6rem 1.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: #ff9040;
+  color: #2a1a10;
+  font: inherit;
+  font-weight: 700;
+}
