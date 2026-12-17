@@ -15,6 +15,15 @@ describe('Entwickler-Parameter in der Adresse', () => {
     expect(p.quality).toBe('low');
   });
 
+  it('dev=buildings öffnet die Gebäude-Schau und gilt als dev', () => {
+    const p = readDevParams('?dev=buildings&hour=19');
+    expect(p.dev).toBe(true);
+    expect(p.scene).toBe('buildings');
+    expect(p.hour).toBe(19);
+    expect(readDevParams('?dev=1').scene).toBeUndefined();
+    expect(readDevParams('?dev=welt').dev).toBe(false);
+  });
+
   it('ignoriert ungültige Werte', () => {
     const p = readDevParams('?dev=1&hour=abc&season=7&quality=mega&weather=hagel');
     expect(p.weather).toBeUndefined();

@@ -74,6 +74,26 @@ const CASES = [
       return out;
     },
   },
+  {
+    // Gebäude-Schau am Abend: jedes Gebäude in mehreren Optik-Stufen, Felder mit Pflanzen, Baustelle und Gerüst,
+    // Licht in den Fenstern
+    name: 'buildings-evening',
+    query: 'dev=buildings&quality=high&weather=clear&season=0&hour=20',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    setup: () => {
+      const cam = window.__wolkental.view.cam;
+      cam.jumpTo(cam.target.clone().set(-25, 0, -8), 40, 0.35, 0.5);
+    },
+    verify: () => {
+      const w = window.__wolkental;
+      const i = w.info();
+      const all = w.game.state.buildings.length;
+      const out = [];
+      if (all < 100) out.push(`Schau hat nur ${all} Gebäude`);
+      if (i.buildings !== all) out.push(`${i.buildings} von ${all} Gebäuden gezeigt`);
+      return out;
+    },
+  },
 ];
 
 function log(...a) {

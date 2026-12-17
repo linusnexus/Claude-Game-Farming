@@ -23,6 +23,7 @@ import { Boulders } from './terrain/Boulders';
 import { Forest } from './vegetation/Forest';
 import { Grass } from './vegetation/Grass';
 import { GroundDetails } from './vegetation/GroundDetails';
+import { BuildingLayer } from './buildings/BuildingLayer';
 
 export type ViewMode = 'play' | 'intro' | 'backdrop';
 
@@ -60,6 +61,8 @@ export interface ViewInfo {
   trees: number;
   rocks: number;
   details: number;
+  /** gezeigte Gebäude (Baustellen eingeschlossen) */
+  buildings: number;
 }
 
 /** Spielzeit gilt als ruhig, wenn sie alle 250 ms fortgeschrieben wird */
@@ -91,8 +94,9 @@ export class WorldView {
   private grass: Grass | null = null;
   private details: GroundDetails | null = null;
   private boulders: Boulders | null = null;
+  private buildings: BuildingLayer | null = null;
   /** Spielstand hat sich geändert: beim nächsten Bild nachziehen */
-  private dirty = { trees: false, rocks: false, details: false, paint: false };
+  private dirty = { trees: false, rocks: false, details: false, paint: false, buildings: false };
   private readonly unsubscribe: () => void;
   private post: PostFX | null = null;
   private raf = 0;
@@ -155,7 +159,7 @@ export class WorldView {
         case 'buildingPlaced':
         case 'buildingChanged':
         case 'buildingRemoved':
-          this.dirty.paint = this.dirty.details = true;
+          this.dirty.paint = this.dirty.details = this.dirty.buildings = true;
           break;
       }
     });
@@ -227,6 +231,7 @@ export class WorldView {
       trees: this.forest?.treeCount ?? 0,
       rocks: this.boulders?.rockCount ?? 0,
       details: this.details?.instanceCount ?? 0,
+      buildings: this.buildings?.buildingCount ?? 0,
     };
   }
 
@@ -290,6 +295,9 @@ export class WorldView {
     this.details = new GroundDetails(this.env, this.game, this.paint, s);
     this.boulders = new Boulders(this.env, this.game, s);
     this.scene.add(this.forest.group, this.grass.mesh, this.details.group, this.boulders.group);
+    // Gebäude, Baustellen, Feldpflanzen
+    this.buildings = new BuildingLayer(this.env, this.game, s);
+    this.scene.add(this.buildings.group);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality);
   }
 
@@ -311,7 +319,7 @@ export class WorldView {
       this.scene.remove(f.group);
       f.dispose();
     }
-    for (const part of [this.forest, this.details, this.boulders]) {
+    for (const part of [this.forest, this.details, this.boulders, this.buildings]) {
       if (!part) continue;
       this.scene.remove(part.group);
       part.dispose();
@@ -324,6 +332,7 @@ export class WorldView {
     this.grass = null;
     this.details = null;
     this.boulders = null;
+    this.buildings = null;
     this.water = null;
     this.falls = [];
     this.post?.dispose();
@@ -351,6 +360,10 @@ export class WorldView {
     if (d.details) {
       this.details?.syncTrees();
       d.details = false;
+    }
+    if (d.buildings) {
+      this.buildings?.sync();
+      d.buildings = false;
     }
   }
 
@@ -388,6 +401,7 @@ export class WorldView {
     this.env.update(this.clock, dt, { lockSeason });
     this.syncWorld();
     this.forest?.update();
+    this.buildings?.update(dt, this.camera.position);
     if (this.mode === 'backdrop' && !this.cam.isFlying) {
       this.orbit += dt * 0.03;
       this.cam.rotateBy(dt * 0.03, 0);

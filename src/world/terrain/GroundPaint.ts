@@ -113,6 +113,11 @@ export class GroundPaint {
       const [w, d] = footprint(def, b.rot);
       if (b.type === 'field') {
         this.paintRect('soil', b.i, b.j, w, d, 1, 0.25);
+      } else if (b.type === 'path_dirt') {
+        this.paintRect('path', b.i, b.j, 1, 1, 1, 0.3);
+      } else if (b.type === 'path_stone') {
+        this.paintRect('path', b.i, b.j, 1, 1, 0.7, 0.3);
+        this.paintRect('stone', b.i, b.j, 1, 1, 1, 0.3);
       } else if (def.category !== 'decoration') {
         this.paintRect('path', b.i - 0.35, b.j - 0.35, w + 0.7, d + 0.7, 0.8, 0.6);
         this.paintRect('stone', b.i, b.j, w, d, 0.35, 0.3);

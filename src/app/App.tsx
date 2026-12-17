@@ -8,6 +8,7 @@ import { LOCAL_SAVE_KEY, LocalSaveStore, browserStorage } from '../services/save
 import { WorldView } from '../world/WorldView';
 import { detectQuality } from '../world/quality';
 import { readDevParams } from './devParams';
+import { buildShowcase } from './devShowcase';
 import { T } from './i18n';
 
 declare global {
@@ -54,7 +55,9 @@ export function App() {
     const params = readDevParams(window.location.search);
     let view: WorldView | null = null;
     let cancelled = false;
-    loadGame()
+    // ?dev=buildings: Gebäude-Schau statt Spielstand (schreibgeschützt, nichts wird gespeichert)
+    const start = params.scene === 'buildings' ? Promise.resolve(new Game(buildShowcase(), { readOnly: true })) : loadGame();
+    start
       .then((game) => {
         if (cancelled) return;
         view = new WorldView(canvas, game, {
