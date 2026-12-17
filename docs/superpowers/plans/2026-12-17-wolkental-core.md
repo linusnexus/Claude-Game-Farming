@@ -34,7 +34,9 @@ mit eigenen Anime-Shadern; React-Overlay (`src/app`) für Menüs; Supabase für 
 3. Supabase nicht konfiguriert / offline / Speicherfehler: Spiel läuft lokal weiter, kein Datenverlust, Hinweis → Test in Task 19.
 4. Platzieren auf ungültigen Kacheln (Wasser, gesperrte Region, Bäume/Felsen, Rand, Überlappung, nach Drehung) → abgelehnt mit Meldung → Tests in Task 4.
 5. Beschädigter oder alter Spielstand in localStorage → Migration bzw. Sicherungskopie + Neustart statt weißer Seite → Test in Task 8.
-(Zusätzlich: Tab im Hintergrund → beim Zurückkehren Aufholen wie offline (Task 8); WebGL-Kontextverlust → Meldung + Neuaufbau (Task 21).)
+6. Clan-Daten: Nicht-Mitglieder dürfen fremde Dorf-Schnappschüsse und die Pinnwand nicht lesen; zweiter Clan, voller Clan (30), geschlossener Clan ohne Code → abgelehnt → Tests (PGlite + RLS) in Task 21.
+7. Mit Claude anmelden: falscher/fehlender state, falsches iss/aud/nonce, abgelaufenes ID-Token, manipuliertes Cookie, bestehendes E-Mail-Konto ohne `email_verified` → keine Sitzung, deutsche Fehlermeldung → Tests in Task 20.
+(Zusätzlich: Tab im Hintergrund → beim Zurückkehren Aufholen wie offline (Task 8); WebGL-Kontextverlust → Meldung + Neuaufbau (Task 23).)
 
 ---
 
@@ -59,8 +61,10 @@ src/world/  WorldView.ts quality.ts env/Environment.ts materials/toon.ts materia
             fx/PostFX.ts camera/CameraController.ts input/Picker.ts placement/Placement.ts intro/IntroCinematic.ts
             icons/IconRenderer.ts portraits/PortraitRenderer.ts audio/AudioEngine.ts
 src/app/    App.tsx i18n.ts store.ts styles/*.css ui/*.tsx screens/*.tsx hud/*.tsx panels/*.tsx
-src/services/ config.ts supabase.ts auth.ts saveStores.ts SaveManager.ts
-tests/core/*.test.ts tests/data/*.test.ts tests/e2e/smoke.mjs
+src/services/ config.ts supabase.ts auth.ts saveStores.ts SaveManager.ts claudeLogin.ts clans.ts snapshots.ts
+api/auth/claude/start.ts api/auth/claude/callback.ts api/_lib/*.ts
+supabase/migrations/001_init.sql 002_claude.sql 003_clans.sql
+tests/core/*.test.ts tests/data/*.test.ts tests/api/*.test.ts tests/services/*.test.ts tests/e2e/smoke.mjs
 ```
 
 ---
@@ -268,17 +272,49 @@ Werte: Lager-Kapazität `150 + 50·Dorfhalle + Σ 200·L^0.85 (Lagerhaus) + Fors
 - [ ] Test: Cloud neuer als lokal und anderes Gerät → `conflict` gesetzt; Cloud-Fehler beim Speichern → Status `offline`, lokale Kopie trotzdem geschrieben, späterer Erfolg → `saved`; nur lokal vorhanden + Cloud leer → lokaler Stand wird hochgeladen (Gast-Übernahme).
 - [ ] FAIL → Implementieren → PASS. SQL mit RLS (`auth.uid() = user_id`). Commit.
 
-### Task 20: Audio
+### Task 20: Mit Claude anmelden (Sign in with Claude)
+
+**Files:** Create `api/auth/claude/start.ts`, `api/auth/claude/callback.ts`, `api/_lib/{oidc,cookies,admin,env}.ts`, `supabase/migrations/002_claude.sql`, `src/services/claudeLogin.ts`; Modify `vercel.json` (Rewrite schließt `/api` aus), `vite.config.ts` (`__CLAUDE_LOGIN__` = Ja/Nein), `src/env.d.ts`, `tsconfig.json` (include `api`), `src/app/screens/AuthScreen.tsx`; Test `tests/api/claudeAuth.test.ts`. Abhängigkeit: `jose`.
+
+**Interfaces:**
+- Konstanten: `ISSUER = 'https://identity.anthropic.com/users'`, `AUTHORIZE_URL = 'https://auth.claude.com/oauth/authorize'`, `TOKEN_URL = 'https://auth.claude.com/v1/oauth/token'`, `JWKS_URL = 'https://identity.anthropic.com/users/jwks.json'`, Scope `openid email profile`, Algorithmus nur `ES256`.
+- `createPkce(): Promise<{ verifier: string; challenge: string }>` (S256, base64url ohne Padding); `randomToken(bytes = 32): string`
+- `sealCookie(payload: object, secret: string, maxAgeS = 600): string` / `openCookie(value: string, secret: string): object | null` (HMAC-SHA256, Ablaufzeit eingebettet)
+- `handleStart(req: Request, env: ServerEnv): Promise<Response>` → 302 zur Authorize-URL + `Set-Cookie: wk_claude=…; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/claude; Max-Age=600`
+- `handleCallback(req: Request, env: ServerEnv, deps: { fetch: typeof fetch; keys: JWTVerifyGetKey; admin: AdminApi }): Promise<Response>` → 302 auf `/#claude_token=<token_hash>` bzw. `/#claude_error=<code>` (codes: `state`, `iss`, `denied`, `exchange`, `token`, `email_unverified`, `no_email`, `server`), Cookie wird gelöscht
+- `verifyIdToken(idToken: string, opts: { clientId: string; nonce: string; keys: JWTVerifyGetKey; now?: number }): Promise<{ sub: string; email?: string; emailVerified: boolean; name?: string }>`
+- `interface AdminApi { findIdentity(sub: string): Promise<string | null>; linkIdentity(sub: string, userId: string): Promise<void>; getEmail(userId: string): Promise<string | null>; createUser(email: string, name?: string): Promise<{ id: string } | 'exists'>; magicLink(email: string): Promise<{ userId: string; tokenHash: string }> }`; `supabaseAdmin(env): AdminApi` (Service-Role-Key, nur serverseitig)
+- Token-Austausch: `POST TOKEN_URL`, JSON `{ grant_type: 'authorization_code', code, code_verifier, redirect_uri, client_id, client_secret }`, `redirect: 'error'`
+- Client: `claudeLoginAvailable(): boolean`, `startClaudeLogin(): void`, `consumeClaudeRedirect(sb: SupabaseClient, hash = location.hash): Promise<'none' | 'ok' | { error: string }>` (verifyOtp mit `token_hash`, danach Hash entfernen)
+- SQL `002_claude.sql`: `claude_identities(sub text primary key, user_id uuid unique references auth.users on delete cascade, created_at)` mit RLS an und ohne Policies (nur Service-Role).
+
+- [ ] Step 1: Tests (mit `jose` lokal erzeugtem ES256-Schlüssel, Fake-`fetch`, Fake-`AdminApi`): Start → 302 mit `code_challenge_method=S256`, `state`, `nonce`, Cookie gesetzt; Callback ohne/mit falschem Cookie oder abweichendem state → `claude_error=state`; `iss`-Parameter falsch → `iss`; `error=access_denied` → `denied`; Token-Endpunkt 400 → `exchange`; ID-Token mit falscher aud / falscher nonce / abgelaufen / falscher Signatur → `token`; neue sub + neue E-Mail → `createUser` + `linkIdentity` + Redirect mit `claude_token`; bekannte sub → kein `createUser`, Login über gespeicherte E-Mail; E-Mail existiert + `email_verified` fehlt → `email_unverified`, kein `linkIdentity`; `fetch` wurde mit `redirect: 'error'` und ohne Basic-Auth aufgerufen; `consumeClaudeRedirect` ruft `verifyOtp` und entfernt den Hash.
+- [ ] Step 2–4: FAIL → Implementieren → PASS. Commit.
+
+### Task 21: Clan-System und Dorfbesuche
+
+**Files:** Create `supabase/migrations/003_clans.sql`, `src/services/clans.ts`, `src/services/snapshots.ts`, `src/app/panels/ClanPanel.tsx`, `src/app/hud/VisitBar.tsx`; Modify `src/services/SaveManager.ts` (Schnappschuss höchstens alle 120 s + beim Verlassen), `src/world/WorldView.ts` (`showVillage(game: Game)` tauscht die dargestellte Partie), `src/app/App.tsx`, `src/app/hud/BottomNav.tsx`; Tests `tests/services/clans.sql.test.ts` (PGlite), `tests/services/clans.test.ts`. Dev-Abhängigkeit: `@electric-sql/pglite`.
+
+**Interfaces:**
+- SQL: `clans(id uuid pk default gen_random_uuid(), name text, description text, emblem int, color int, open boolean, code text unique, leader uuid, member_count int, created_at)` + eindeutiger Index auf `lower(name)`; `clan_members(user_id uuid pk, clan_id uuid, role text check in ('leader','member'), joined_at)`; `clan_messages(id bigserial, clan_id, user_id, author text, body text check (char_length between 1 and 200), created_at)`; `village_snapshots(user_id uuid pk, player_name, village_name, village_level int, title text, data text, hearts int default 0, updated_at)`; `village_hearts(from_user, to_user, day date, primary key (from_user, to_user, day))`. RPCs `security definer` mit Fehlermeldungen auf Deutsch: `create_clan(p_name, p_description, p_emblem, p_color, p_open) returns uuid`, `join_clan(p_clan uuid, p_code text)`, `leave_clan()`, `kick_member(p_user uuid)`, `transfer_leadership(p_user uuid)`, `update_clan(p_description, p_emblem, p_color, p_open)`, `give_heart(p_to uuid) returns boolean`. RLS: `clans` lesbar für alle Angemeldeten; `clan_members` lesbar für Angemeldete; `clan_messages` lesen/schreiben nur Mitglieder desselben Clans; `village_snapshots` schreiben nur Besitzer, lesen Besitzer + Mitglieder desselben Clans; `village_hearts` lesen Absender/Empfänger. Max. 30 Mitglieder, ein Clan pro Person.
+- `interface ClanService { myClan(): Promise<ClanInfo | null>; search(query?: string): Promise<ClanSummary[]>; create(input: { name; description; emblem; color; open }): Promise<string>; join(clanId: string | null, code?: string): Promise<void>; leave(): Promise<void>; kick(userId): Promise<void>; transfer(userId): Promise<void>; update(input): Promise<void>; members(clanId): Promise<MemberInfo[]>; messages(clanId): Promise<ClanMessage[]>; post(clanId, text): Promise<void>; loadVillage(userId): Promise<string | null>; giveHeart(userId): Promise<boolean> }`; `SupabaseClanService(sb)`.
+- `makeSnapshot(state: GameState): SnapshotRow` (ohne private Felder), `visitGame(data: string, nowMs: number): Game` (deserialisieren, auf jetzt nachsimulieren, `readOnly: true`).
+- `Game` aus Task 4 kennt `new Game(state, { readOnly: true })`: `dispatch` → `{ ok: false, reason: 'Du bist nur zu Besuch.' }`.
+
+- [ ] Step 1: Tests SQL mit PGlite (Stub `auth.users`, `auth.uid()` über `set_config('request.jwt.claim.sub', …)`, Rolle `authenticated` per `SET ROLE`): Gründen → Anführer + `member_count = 1`; zweiter Clan → Fehler; geschlossener Clan ohne Code → Fehler, mit Code → ok; 31. Mitglied → „Der Clan ist voll“; Nicht-Mitglied liest fremden Schnappschuss/Pinnwand → 0 Zeilen; Mitglied → sichtbar; Anführer verlässt → Führung an dienstältestes Mitglied; letzter verlässt → Clan gelöscht; Herz zweimal am selben Tag → `false`, Zähler +1; Nachricht mit 201 Zeichen → Fehler; Nicht-Anführer `kick_member` → Fehler. Tests TS: `makeSnapshot` enthält Dorfname/Level, `visitGame` → readOnly und nachsimuliert.
+- [ ] Step 2–4: FAIL → Implementieren → PASS. Prüfung (e2e mit Fake-Dienst `?dev=1&fakeClan=1`): Clan-Panel öffnen, Mitglied antippen → Besuchs-Leiste „Zu Besuch in …“, „Nach Hause“ kehrt zurück. Commit.
+
+### Task 22: Audio
 
 **Files:** Create `src/world/audio/AudioEngine.ts` · Generative Musik (ruhige Pads + pentatonische Melodie, Hall), Natur-Ambiente (Wind, Vögel tags, Grillen nachts, Regen, Fluss), UI-Klänge; Lautstärke Musik/Umgebung/Effekte; Start nach erster Geste. Prüfung: keine Konsolenfehler, Mute funktioniert. Commit.
 
-### Task 21: Leistung, Mobil-Feinschliff, Balance-Skript
+### Task 23: Leistung, Mobil-Feinschliff, Balance-Skript
 
 **Files:** Modify `quality.ts`, `WorldView.ts`; Create `public/manifest.webmanifest`, `public/icon.svg`, `scripts/balance.ts`
 
 - Dynamische Auflösung (FPS < 28 → DPR runter), `webglcontextlost` → Overlay + Neuaufbau, Draw-Call-Budget (`renderer.info.render.calls` < 350 bei high), Balance-Skript druckt geschätzte Zeiten bis Level 10/25/50/100/250/500/1000. Commit.
 
-### Task 22: Doku, Endkontrolle, Push
+### Task 24: Doku, Endkontrolle, Push
 
 **Files:** Create `README.md`, `docs/SETUP.md`
 

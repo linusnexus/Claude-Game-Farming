@@ -61,8 +61,9 @@ src/
   data/      Inhalts-Datenbank (Ressourcen, Gebäude, Rezepte, Pflanzen, Skills, Forschung, Story, Arten, Namen) + Validierung
   world/     three.js-Darstellung: Gelände, Berge, Himmel, Wasser, Vegetation, Gebäude, Figuren, Tiere, Effekte, Kamera
   app/       React-Oberfläche: Login, Intro, HUD, Panels (Bauen, Gebäude, Einwohner, Skills, Forschung, Markt, Aufträge, …)
-  services/  Supabase-Client, Auth, Cloud-/Lokal-Speicher
-supabase/migrations/  SQL (Tabellen saves, profiles + Row Level Security)
+  services/  Supabase-Client, Auth (E-Mail, Claude), Cloud-/Lokal-Speicher, Clans
+supabase/migrations/  SQL (saves, profiles, Dorf-Schnappschüsse, Clans, Claude-Zuordnung + Row Level Security)
+api/       Vercel-Funktionen (Mit Claude anmelden)
 ```
 
 - **Zustand:** ein serialisierbares `GameState`-Objekt (JSON). Spieler-Aktionen sind Funktionen `action(state, params)`,
@@ -159,6 +160,23 @@ supabase/migrations/  SQL (Tabellen saves, profiles + Row Level Security)
   (1–10), XP, seltene Funde geben Sternsplitter. Hunderte Arten über Daten erweiterbar.
 - **Einwohner-Wünsche** (oben) und **Dorfchronik** (Erinnerungen an erste Ernte, erste Feste, neue Bewohner …).
 
+### 7.12 Clans (Nachtrag 17.12.2026, vom Nutzer gewünscht)
+- Wer ein Konto hat, kann einen Clan gründen (Name 3–24 Zeichen, eindeutig; Wappen aus Symbol + Farbe; kurze
+  Beschreibung; offen oder nur per Einladungscode) oder einem beitreten (Liste/Suche offener Clans oder 6-stelliger Code).
+  Ein Spieler ist in höchstens einem Clan; höchstens 30 Mitglieder. Gründen kostet nichts.
+- Rollen: Anführer(in) und Mitglieder. Die Anführerin kann Mitglieder entfernen, Einstellungen ändern und die Führung
+  übergeben. Verlässt sie den Clan, geht die Führung an das dienstälteste Mitglied; ein leerer Clan wird gelöscht.
+- Mitgliederliste: Spielername, Dorfname, Dorflevel, Titel, zuletzt aktiv.
+- **Dörfer besuchen:** Antippen eines Mitglieds lädt dessen Dorf (letzter gespeicherter Stand) in die 3D-Welt – echtes 3D,
+  gleiche Grafik, globale Tageszeit/Jahreszeit/Wetter. Nur ansehen (keine Aktionen), Kamera frei; oben
+  „Zu Besuch in {Dorf}“ und „Nach Hause“. Einmal pro Tag und Dorf kann man ein Herz dalassen; der Besitzer sieht die
+  Herzen und bekommt einen Chronik-Eintrag.
+- **Clan-Pinnwand:** kurze Nachrichten (max. 200 Zeichen), nur für Mitglieder sichtbar.
+- **Dorf-Schnappschuss:** beim Cloud-Speichern wird zusätzlich ein Schnappschuss des Dorfes gespeichert (Spielstand ohne
+  E-Mail o. ä.), den nur Mitglieder desselben Clans lesen dürfen (Row Level Security).
+- Gastmodus/ohne Supabase: der Clan-Bereich erklärt, dass man dafür ein Konto braucht.
+- Später (Roadmap): Clan-Aufträge, Handel und Geschenke zwischen Mitgliedern, Clan-Feste.
+
 ## 8. Story (Akt I)
 
 Ruhig, warmherzig, keine Kämpfe. Dialoge im Visual-Novel-Stil (Porträts = gerenderte 3D-Köpfe der Figuren).
@@ -209,7 +227,27 @@ Kapitel sind Daten (Auslöser, Dialoge, Ziele, Belohnungen, Weltveränderungen);
 - Login-Bildschirm über der 3D-Szene: Anmelden, Registrieren, Passwort vergessen/neu setzen, „Als Gast spielen“.
 - Supabase: Tabellen `profiles` und `saves` mit RLS (nur eigene Zeile). Umgebungsvariablen `VITE_SUPABASE_URL`,
   `VITE_SUPABASE_ANON_KEY` (auch Namen der Vercel-Supabase-Integration werden erkannt).
-- Vercel: Vite-Preset, `vercel.json` (SPA-Rewrite, Caching). Anleitung `docs/SETUP.md` (Deutsch).
+- Vercel: Vite-Preset, `vercel.json` (SPA-Rewrite außer `/api`, Caching), Funktionen unter `api/`. Anleitung `docs/SETUP.md` (Deutsch).
+- **Mit Claude anmelden** (Nachtrag 17.12.2026, vom Nutzer gewünscht): zusätzlich zu E-Mail + Passwort und Gastmodus.
+  Grundlage ist „Sign in with Claude“ (OpenID Connect, Beta von Anthropic seit 16.12.2026). Der Token-Endpunkt erlaubt kein
+  CORS, daher läuft der Austausch in Vercel-Funktionen: `/api/auth/claude/start` erzeugt state, nonce und PKCE (S256),
+  merkt sie in einem signierten HttpOnly-Cookie und leitet zu `https://auth.claude.com/oauth/authorize`
+  (scope `openid email profile`). `/api/auth/claude/callback` prüft state und iss, tauscht den Code mit Client-Secret
+  (`client_secret_post`) bei `https://auth.claude.com/v1/oauth/token` und prüft das ID-Token (Schlüssel von
+  `https://identity.anthropic.com/users/jwks.json`, ES256, iss `https://identity.anthropic.com/users`, aud = Client-ID,
+  exp, nonce).
+- Brücke zu Supabase: Tabelle `claude_identities (sub → user_id)` (sub ist pro App stabil). Neue Claude-Nutzer werden über
+  die Admin-API angelegt (E-Mail aus dem Token); ein bestehendes E-Mail-Konto wird nur verknüpft, wenn das Token
+  `email_verified = true` enthält, sonst Hinweis „Bitte mit E-Mail und Passwort anmelden“. Danach erzeugt der Server per
+  `generateLink(magiclink)` ein Einmal-Token, das die Seite mit `verifyOtp` in eine normale Supabase-Sitzung tauscht.
+  So gelten Speicherstand, Clans und RLS für beide Anmeldearten gleich.
+- Server-Variablen (nur Vercel, nie im Browser): `CLAUDE_CLIENT_ID`, `CLAUDE_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`,
+  `AUTH_COOKIE_SECRET`. Fehlen sie, ist der Claude-Knopf ausgeblendet (beim Build wird nur ein Ja/Nein eingebettet).
+- Betreiber-Hinweise (SETUP.md): App in der Claude Console anlegen (Admin-Rolle, Organisation direkt auf der Claude-API),
+  Redirect-URI `https://<domain>/api/auth/claude/callback`; im Testmodus können sich nur bis zu 10 eingetragene
+  Test-Nutzer anmelden; für alle Claude-Nutzer ist eine Prüfung durch Anthropic nötig (eigene Domain,
+  Datenschutzerklärung); Beta-Dienst.
+
 
 ## 11. Qualität und Tests
 
