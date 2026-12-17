@@ -132,7 +132,7 @@ registerAction('placeBuilding', (game, a) => {
       scale: 0.85 + hash2(a.i, a.j, s.seed + 7) * 0.4,
     };
     s.trees.push(tree);
-    bump(s, 'planted');
+    bump(s, 'planted_trees');
     game.touchLayout();
     game.emit({ type: 'treeAdded', tree });
     gainXp(game, def.skill, 2);
@@ -154,7 +154,7 @@ registerAction('placeBuilding', (game, a) => {
   game.emit({ type: 'buildingPlaced', building: b });
   if (!b.construction) {
     bump(s, `built:${b.type}`);
-    if (def.category === 'decoration') bump(s, 'decorations');
+    if (def.category === 'decoration') bump(s, 'decor_placed');
     gainXp(game, def.skill, 1);
   }
   return OK;

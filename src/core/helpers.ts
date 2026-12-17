@@ -113,6 +113,7 @@ export function grantReward(game: Game, reward: Reward, at?: [number, number]): 
   if (reward.xp) gainVillageXp(game, reward.xp);
   for (const [id, n] of Object.entries(reward.skillXp ?? {})) if (n) gainXp(game, id as SkillId, n);
   for (const u of reward.unlocks ?? []) if (!game.state.unlocks.includes(u)) game.state.unlocks.push(u);
+  if (reward.title && !game.state.unlocks.includes(`title:${reward.title}`)) game.state.unlocks.push(`title:${reward.title}`);
 }
 
 export function addChronicle(game: Game, text: string, icon: string): void {

@@ -1,3 +1,45 @@
+/**
+ * Statistiken, die der Spielkern führt (`state.stats`). Ziele, Erfolge und Story-Ziele dürfen nur diese zählen.
+ * Dazu kommen je Ware/Pflanze/Gebäude: `produced:<ware>`, `sold:<ware>`, `harvest:<pflanze>`, `built:<gebäude>`.
+ */
+export const STAT_IDS = [
+  'harvest',
+  'sown',
+  'produced',
+  'felled',
+  'mined',
+  'planted_trees',
+  'forested',
+  'constructions',
+  'upgrades',
+  'decor_placed',
+  'demolished',
+  'sold',
+  'coinsEarned',
+  'bought',
+  'orders',
+  'observations',
+  'species_seen',
+  'wishes',
+  'regions',
+  'arrivals',
+  'meals',
+  'research_done',
+  'villagers_max',
+  'chapters',
+  'achievements',
+  'goals_claimed',
+] as const;
+
+export const STAT_PREFIXES = ['produced:', 'sold:', 'harvest:', 'built:'] as const;
+
+const STAT_SET = new Set<string>(STAT_IDS);
+
+/** Führt das Spiel diese Statistik? (Präfix-Statistiken nur mit gültiger Ware/Pflanze/Gebäude-ID, siehe validate.ts) */
+export function isKnownStat(id: string): boolean {
+  return STAT_SET.has(id) || STAT_PREFIXES.some((p) => id.startsWith(p) && id.length > p.length);
+}
+
 export interface GoalTemplate {
   id: string;
   scope: 'daily' | 'weekly';
@@ -24,7 +66,7 @@ export const GOAL_TEMPLATES: GoalTemplate[] = [
   { id: 'd_observe', scope: 'daily', text: 'Beobachte {n} Tiere oder Pflanzen', stat: 'observations', base: 3, scale: 0.05, minLevel: 1, reward: { coins: 50, xp: 40, starshards: 1 } },
   { id: 'd_bread', scope: 'daily', text: 'Backe {n} Brote', stat: 'produced:bread', base: 5, scale: 0.15, minLevel: 4, reward: { coins: 70, xp: 50 } },
   { id: 'd_wish', scope: 'daily', text: 'Erfülle {n} Wunsch eines Bewohners', stat: 'wishes', base: 1, scale: 0.02, minLevel: 3, reward: { coins: 70, xp: 60, starshards: 1 } },
-  { id: 'd_sell', scope: 'daily', text: 'Verdiene {n} Taler am Markt', stat: 'sold', base: 150, scale: 0.25, minLevel: 6, reward: { coins: 50, xp: 50 } },
+  { id: 'd_sell', scope: 'daily', text: 'Verdiene {n} Taler am Markt', stat: 'coinsEarned', base: 150, scale: 0.25, minLevel: 6, reward: { coins: 50, xp: 50 } },
   // Wochenziele
   { id: 'w_harvest', scope: 'weekly', text: 'Ernte {n} Feldfrüchte', stat: 'harvest', base: 250, scale: 0.15, minLevel: 1, reward: { coins: 600, xp: 500, starshards: 2 } },
   { id: 'w_produce', scope: 'weekly', text: 'Stelle {n} Waren her', stat: 'produced', base: 400, scale: 0.2, minLevel: 1, reward: { coins: 600, xp: 500, starshards: 2 } },

@@ -25,11 +25,13 @@ export function completeConstruction(game: Game, b: Building): void {
   const s = game.state;
   const def = BUILDINGS[b.type];
   b.construction = null;
+  // „Gebäude bauen oder verbessern“ zählt Bauten und Ausbauten, Deko zählt extra
+  if (def?.category === 'decoration') bump(s, 'decor_placed');
+  else bump(s, 'constructions');
   if (c.kind === 'upgrade') {
     b.level++;
     bump(s, 'upgrades');
   } else {
-    bump(s, 'constructions');
     bump(s, `built:${b.type}`);
     if (s.stats[`built:${b.type}`] === 1 && def) addChronicle(game, `${def.name} wurde gebaut.`, 'hammer');
   }

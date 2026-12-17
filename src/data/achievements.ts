@@ -18,7 +18,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'felled', name: 'Holzfäller', text: 'Fälle {n} Bäume', stat: 'felled', start: 10, factor: 5, tiers: 10 },
   { id: 'planted', name: 'Waldhüter', text: 'Pflanze {n} Bäume', stat: 'planted_trees', start: 5, factor: 5, tiers: 10 },
   { id: 'builder', name: 'Baumeister', text: 'Baue oder verbessere {n} Gebäude', stat: 'constructions', start: 5, factor: 4, tiers: 12 },
-  { id: 'trader', name: 'Händlerherz', text: 'Verdiene {n} Taler am Markt', stat: 'sold', start: 500, factor: 10, tiers: 12 },
+  { id: 'trader', name: 'Händlerherz', text: 'Verdiene {n} Taler am Markt', stat: 'coinsEarned', start: 500, factor: 10, tiers: 12 },
   { id: 'orders', name: 'Zuverlässig', text: 'Erfülle {n} Aufträge', stat: 'orders', start: 5, factor: 5, tiers: 10 },
   { id: 'species', name: 'Naturforscherin', text: 'Entdecke {n} Arten', stat: 'species_seen', start: 5, factor: 2, tiers: 6 },
   { id: 'observe', name: 'Stiller Beobachter', text: 'Beobachte {n} Mal Tiere oder Pflanzen', stat: 'observations', start: 10, factor: 5, tiers: 10 },
@@ -27,7 +27,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'bread', name: 'Bäckermeisterin', text: 'Backe {n} Brote', stat: 'produced:bread', start: 10, factor: 10, tiers: 10 },
   { id: 'research', name: 'Gelehrt', text: 'Schließe {n} Forschungen ab', stat: 'research_done', start: 3, factor: 3, tiers: 8 },
   { id: 'decor', name: 'Verschönerer', text: 'Platziere {n} Dekorationen', stat: 'decor_placed', start: 10, factor: 5, tiers: 10 },
-  { id: 'regions', name: 'Entdecker des Tals', text: 'Erschließe {n} Regionen', stat: 'regions', start: 2, factor: 2, tiers: 3 },
+  { id: 'regions', name: 'Entdecker des Tals', text: 'Erschließe {n} Regionen', stat: 'regions', start: 2, factor: 2, tiers: 2 },
 ];
 
 export function achievementTarget(def: AchievementDef, tier: number): number {

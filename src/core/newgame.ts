@@ -8,6 +8,8 @@ import { createVillager } from './people';
 import { housingAt } from './formulas';
 import { hash2, mulberry32 } from './rng';
 import { clockAt } from './clock';
+import { fillOrders } from './sim/orders';
+import { refreshGoals } from './sim/goals';
 
 export interface NewGameOptions {
   playerName: string;
@@ -118,5 +120,8 @@ export function newGame(opts: NewGameOptions): GameState {
   }
 
   state.chronicle.push({ t: now, day: clockAt(now).day, text: `${opts.playerName} kommt mit dem Karren über den Pass ins Wolkental.`, icon: 'cart' });
+  state.stats.villagers_max = state.villagers.length;
+  fillOrders(state);
+  refreshGoals(state, now);
   return state;
 }

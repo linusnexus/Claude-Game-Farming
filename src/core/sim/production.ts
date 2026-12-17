@@ -108,8 +108,10 @@ function deliver(ctx: SimContext, b: Building, recipe: RecipeDef): boolean {
     s.resources[id] = res(s, id) + n;
     ctx.summary.produced[id] = (ctx.summary.produced[id] ?? 0) + n;
     bump(s, `produced:${id}`, n);
-    ctx.game.emit({ type: 'gain', resource: id, amount: n, i: at[0], j: at[1] });
     const def = RESOURCES[id];
+    // „Waren herstellen“ zählt keine Währungen (Taler, Wissen)
+    if (def && def.category !== 'currency') bump(s, 'produced', n);
+    ctx.game.emit({ type: 'gain', resource: id, amount: n, i: at[0], j: at[1] });
     const xp = (def?.xp ?? 0) * n;
     if (xp > 0 && def) {
       gainXp(ctx.game, def.skill, xp);

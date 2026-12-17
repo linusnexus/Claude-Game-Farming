@@ -13,3 +13,4 @@ export * from './wishes';
 export * from './trees';
 export * from './validate';
 export * from './research';
+export * from './story';

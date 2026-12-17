@@ -2,7 +2,7 @@ import { ACHIEVEMENTS } from './achievements';
 import { BUILDINGS, BUILDING_LIST } from './buildings';
 import { CHARACTERS, TRAITS } from './characters';
 import { CROPS, CROP_LIST } from './crops';
-import { GOAL_TEMPLATES } from './goals';
+import { GOAL_TEMPLATES, isKnownStat } from './goals';
 import { ORDER_POOL } from './orders';
 import { RECIPES, RECIPE_LIST } from './recipes';
 import { REGION_LIST } from './regions';
@@ -33,6 +33,17 @@ function checkCost(cost: Record<string, number | undefined>, where: string, erro
     if (!RESOURCES[id]) errors.push(`${where}: unbekannte Ressource ${id}`);
     if (typeof n !== 'number' || !(n >= 0)) errors.push(`${where}: ungültige Menge für ${id}`);
   }
+}
+
+/** Prüft eine Statistik-ID (für Ziele, Erfolge und Story-Ziele); null = in Ordnung. */
+export function statError(stat: string): string | null {
+  if (!isKnownStat(stat)) return `unbekannte Statistik ${stat}`;
+  const colon = stat.indexOf(':');
+  if (colon < 0) return null;
+  const prefix = stat.slice(0, colon);
+  const id = stat.slice(colon + 1);
+  const known = prefix === 'harvest' ? !!CROPS[id] : prefix === 'built' ? !!BUILDINGS[id] : !!RESOURCES[id];
+  return known ? null : `unbekannte ID in Statistik ${stat}`;
 }
 
 /** Prüft alle Querverweise der Inhalts-Datenbank. Leeres Ergebnis = alles in Ordnung. */
@@ -98,6 +109,15 @@ export function validateContent(): string[] {
     if (w.target && !BUILDINGS[w.target]) errors.push(`Wunsch ${w.id}: unbekanntes Ziel ${w.target}`);
   }
   for (const c of Object.values(CROPS)) if (!c.look) errors.push(`Pflanze ${c.id}: Darstellung fehlt`);
+
+  for (const t of GOAL_TEMPLATES) {
+    const e = statError(t.stat);
+    if (e) errors.push(`Ziel ${t.id}: ${e}`);
+  }
+  for (const a of ACHIEVEMENTS) {
+    const e = statError(a.stat);
+    if (e) errors.push(`Erfolg ${a.id}: ${e}`);
+  }
 
   for (const fn of extraValidators) errors.push(...fn());
   return errors;

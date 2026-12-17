@@ -201,7 +201,8 @@ export interface GameState {
   stats: Record<string, number>;
   market: Record<string, number>;
   story: StoryState;
-  codex: Record<string, { count: number; first: number }>;
+  /** Naturbuch: Beobachtungen je Art (erste und letzte in ms) */
+  codex: Record<string, { count: number; first: number; last: number }>;
   chronicle: ChronicleEntry[];
   flags: Record<string, number>;
   arrivalTimer: number;

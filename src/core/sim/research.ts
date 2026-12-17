@@ -5,7 +5,7 @@ import type { Effect, GameState } from '../types';
 import { registerAction, no, OK } from '../actions';
 import { registerEffectSource, getModifiers } from '../modifiers';
 import { skillLevel, skillMultiplier, villageLevel } from '../progression';
-import { addChronicle, gainXp, missingFor, notEnough, pay } from '../helpers';
+import { addChronicle, bump, gainXp, missingFor, notEnough, pay } from '../helpers';
 import { registerSimStep } from './tick';
 import type { SimContext } from './context';
 
@@ -57,6 +57,7 @@ export function researchRate(state: GameState): number {
 function complete(game: Game, def: ResearchDef): void {
   const s = game.state;
   s.research.done.push(def.id);
+  bump(s, 'research_done');
   gainXp(game, 'research', Math.max(5, Math.round(def.cost.knowledge / 4)));
   if (def.tier === undefined) addChronicle(game, `Forschung abgeschlossen: ${def.name}.`, 'book');
   game.touchLayout();

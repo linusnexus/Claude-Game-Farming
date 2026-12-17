@@ -7,6 +7,11 @@ import { applyAction, type Action, type ActionResult } from './actions';
 import { simulate, type SimSummary } from './sim/tick';
 // Module, die Aktionen, Wirkungen und Simulationsschritte anmelden
 import './sim/research';
+import './sim/story';
+import './sim/orders';
+import './sim/goals';
+import './sim/wishes';
+import './codex';
 
 export interface GameOptions {
   /** Besuchsmodus: keine Aktionen, nur Zuschauen */

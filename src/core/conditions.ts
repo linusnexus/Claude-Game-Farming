@@ -61,8 +61,13 @@ function prog(value: number, target: number): Progress {
   return { done: value >= target, value, target };
 }
 
+/** Bereits berechnete Werte (z. B. Harmonie aus dem Simulations-Zwischenspeicher) */
+export interface KnownValues {
+  harmony?: number;
+}
+
 /** Wertet eine Bedingung aus: erfüllt?, aktueller Wert, Zielwert. */
-export function evaluate(state: GameState, cond: Condition): Progress {
+export function evaluate(state: GameState, cond: Condition, known: KnownValues = {}): Progress {
   switch (cond.kind) {
     case 'villageLevel':
       return prog(villageLevel(state), cond.min);
@@ -71,7 +76,7 @@ export function evaluate(state: GameState, cond: Condition): Progress {
     case 'season':
       return prog(clockAt(state.lastTick).season === cond.is ? 1 : 0, 1);
     case 'harmony':
-      return prog(computeHarmony(state, generateWorld(state.seed)), cond.min);
+      return prog(known.harmony ?? computeHarmony(state, generateWorld(state.seed)), cond.min);
     case 'villagers':
       return prog(state.villagers.length, cond.min);
     case 'building': {
