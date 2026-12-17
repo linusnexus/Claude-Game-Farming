@@ -1,0 +1,285 @@
+# Wolkental – Grundspiel Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Spielbares 3D-Aufbau-/Farming-Spiel „Wolkental“ im Browser (Desktop + Handy) mit Anime-Grafik, Story-Akt I,
+Fortschritt bis Level 1000, E-Mail-Konto mit Cloud-Speicherstand und Vercel-Deployment.
+
+**Architecture:** Reine TypeScript-Spiel-Logik (`src/core`) auf einem serialisierbaren `GameState`, gesteuert über Aktionen
+und Ereignisse; Inhalte als typisierte Datensätze (`src/data`); three.js-Welt (`src/world`) hört auf Ereignisse und rendert
+mit eigenen Anime-Shadern; React-Overlay (`src/app`) für Menüs; Supabase für Auth + Speicherstände (`src/services`).
+
+**Tech Stack:** Vite, TypeScript, three.js (WebGL2, eigene GLSL-Shader, EffectComposer), React 19, Vitest, Playwright
+(vorinstalliert), @supabase/supabase-js, @fontsource (selbst gehostete Schriften).
+
+**Spec:** `docs/superpowers/specs/2026-12-17-wolkental-design.md`
+
+## Global Constraints
+
+- Oberfläche komplett Deutsch; alle Texte in Daten/`src/app/i18n.ts`, nicht verstreut.
+- Spielwelt ausschließlich three.js/WebGL; HTML nur für Menüs/Overlays.
+- Kein Echtgeld, keine bezahlte Beschleunigung, keine Serien-Strafen.
+- Zeit: 1 Echtsekunde = 1 Spielminute; Tag = 1440 Spielminuten; Jahreszeit = 7 Spieltage; globale Uhr ab `EPOCH = Date.UTC(2026,0,1)`.
+- Raster 64×64 Kacheln, 1 Kachel = 2 Welteinheiten, Raster-Mitte = Weltursprung (Kachel (i,j) beginnt bei x=(i-32)*2, z=(j-32)*2).
+- Alle Fortschrittssysteme bis `MAX_LEVEL = 1000`; `xpToNext(L) = floor(20 · L^1.55 · 1.0035^L)`.
+- Gebäude: Kosten `base · L^1.8 · 1.004^L` (gerundet), Tempo `L^0.6`, max. Stufe 1000.
+- Spielstand: `SAVE_VERSION` + Migrationen; lokale Sicherung immer; Cloud nur mit Konto.
+- Env-Variablen: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (Fallback: `NEXT_PUBLIC_SUPABASE_URL`/`_ANON_KEY`, `SUPABASE_URL`/`SUPABASE_ANON_KEY`).
+- Mobile: Touch-Gesten, Safe-Area, keine Seiten-Zoom-Gesten, Qualitätsstufen low/medium/high/ultra.
+
+## Review Focus
+
+1. Lange Abwesenheit (z. B. 30 Tage): Nachsimulation darf den Browser nicht einfrieren (Deckel 14 Tage, grobe Schritte), Lager-Deckel greift, Zusammenfassung erscheint → Test in Task 5.
+2. Zwei Geräte am selben Konto: neuerer Cloud-Stand darf nicht still überschrieben werden → Konfliktabfrage; Test in Task 19.
+3. Supabase nicht konfiguriert / offline / Speicherfehler: Spiel läuft lokal weiter, kein Datenverlust, Hinweis → Test in Task 19.
+4. Platzieren auf ungültigen Kacheln (Wasser, gesperrte Region, Bäume/Felsen, Rand, Überlappung, nach Drehung) → abgelehnt mit Meldung → Tests in Task 4.
+5. Beschädigter oder alter Spielstand in localStorage → Migration bzw. Sicherungskopie + Neustart statt weißer Seite → Test in Task 8.
+(Zusätzlich: Tab im Hintergrund → beim Zurückkehren Aufholen wie offline (Task 8); WebGL-Kontextverlust → Meldung + Neuaufbau (Task 21).)
+
+---
+
+## Dateistruktur
+
+```
+index.html, vite.config.ts, vitest.config.ts, tsconfig.json, package.json, vercel.json, .env.example
+supabase/migrations/001_init.sql
+docs/SETUP.md, README.md
+src/main.tsx
+src/core/   types.ts rng.ts clock.ts progression.ts formulas.ts worldgen.ts events.ts game.ts actions.ts
+            modifiers.ts harmony.ts conditions.ts save.ts newgame.ts
+            sim/ tick.ts construction.ts production.ts fields.ts villagers.ts economy.ts research.ts goals.ts story.ts arrivals.ts
+src/data/   resources.ts buildings.ts recipes.ts crops.ts skills.ts research.ts regions.ts characters.ts names.ts
+            species.ts orders.ts goals.ts achievements.ts wishes.ts story.ts validate.ts index.ts
+src/world/  WorldView.ts quality.ts env/Environment.ts materials/toon.ts materials/noiseTexture.ts
+            sky/Sky.ts sky/Clouds.ts terrain/Terrain.ts terrain/GroundPaint.ts terrain/Mountains.ts
+            water/Water.ts water/Waterfall.ts vegetation/TreeFactory.ts vegetation/Forest.ts vegetation/Grass.ts
+            vegetation/GroundDetails.ts buildings/kit.ts buildings/BuildingFactory.ts buildings/BuildingLayer.ts
+            characters/CharacterFactory.ts characters/VillagerLayer.ts characters/pathfinding.ts
+            animals/AnimalFactory.ts animals/AnimalLayer.ts fauna/Fauna.ts fx/Weather.ts fx/Particles.ts fx/LightShafts.ts
+            fx/PostFX.ts camera/CameraController.ts input/Picker.ts placement/Placement.ts intro/IntroCinematic.ts
+            icons/IconRenderer.ts portraits/PortraitRenderer.ts audio/AudioEngine.ts
+src/app/    App.tsx i18n.ts store.ts styles/*.css ui/*.tsx screens/*.tsx hud/*.tsx panels/*.tsx
+src/services/ config.ts supabase.ts auth.ts saveStores.ts SaveManager.ts
+tests/core/*.test.ts tests/data/*.test.ts tests/e2e/smoke.mjs
+```
+
+---
+
+### Task 1: Projektgerüst
+
+**Files:** Create `package.json`, `vite.config.ts`, `vitest.config.ts`, `tsconfig.json`, `index.html`, `vercel.json`, `.gitignore`, `.env.example`, `src/main.tsx`, `src/app/App.tsx`, `src/app/styles/base.css`, `tests/smoke.test.ts`
+
+**Interfaces:** Produces npm scripts `dev`, `build` (= `tsc --noEmit && vite build`), `test` (= `vitest run`), `typecheck`, `e2e`.
+
+- [ ] Step 1: `tests/smoke.test.ts`: `expect(1 + 1).toBe(2)`; `npm test` → PASS.
+- [ ] Step 2: Vite-Config mit React-Plugin, `envPrefix: ['VITE_', 'NEXT_PUBLIC_']`, `define` für `SUPABASE_URL`/`SUPABASE_ANON_KEY`-Fallback, `build.target: 'es2022'`, manuelle Chunks `three`, `react`, `supabase`.
+- [ ] Step 3: `index.html`: `viewport` mit `width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover`, `theme-color`, Titel „Wolkental“.
+- [ ] Step 4: `vercel.json`: SPA-Rewrite `/(.*)` → `/index.html`, Cache-Header `immutable` für `/assets/(.*)`.
+- [ ] Step 5: `npm run build` → erzeugt `dist/index.html`. Commit.
+
+### Task 2: Inhalts-Datenbank + Validierung
+
+**Files:** Create alle `src/data/*.ts`; Test `tests/data/validate.test.ts`
+
+**Interfaces (Produces):**
+- `ResourceDef { id; name; tier; category: 'currency'|'raw'|'crop'|'animal'|'processed'|'food'|'goods'; basePrice; xp; skill: SkillId; food?: { nutrition: number; joy: number }; color: number }` → `RESOURCES: Record<string, ResourceDef>`
+- `BuildingDef { id; name; description; category: 'housing'|'production'|'farming'|'storage'|'service'|'decoration'|'special'; size: [number, number]; unlock: Unlock; cost: Cost; buildTime: number; maxLevel: number; workers: number; recipes: string[]; housing?: number; storage?: number; beauty?: number; harmony?: number; radius?: number; skill: SkillId; unique?: boolean; placement?: 'land'|'nearWater'|'region:bergfuss'; paint?: boolean; tree?: string }` → `BUILDINGS`
+- `RecipeDef { id; building; name; inputs: Cost; outputs: Cost; time: number; unlock?: Unlock }` → `RECIPES`
+- `CropDef { id; name; resource; seasons: Season[]; growTime: number; yield: number; seedCost: Cost; unlock?: Unlock; color: number }` → `CROPS`
+- `SkillDef { id: SkillId; name; description; milestones: Record<number, Reward> }` → `SKILLS`, `SKILL_IDS`
+- `RegionDef { id; name; rect: [i0, j0, i1, j1]; unlock: Unlock & { cost?: Cost; chapter?: string } }` → `REGIONS`
+- `CharacterDef { id; name; appearance: Appearance; role }` → `CHARACTERS`; `FIRST_NAMES`, `TRAITS: TraitDef[]`
+- `SpeciesDef { id; name; group: 'butterfly'|'bird'|'fish'|'insect'|'mammal'|'flower'|'spirit'; rarity: 1|2|3|4|5; seasons: Season[]; hours: [number, number]; weather?: WeatherKind[]; habitat: 'meadow'|'forest'|'water'|'mountain'|'village'|'sky'; harmonyMin: number; description; color: number }` → `SPECIES`
+- `ORDER_POOL`, `GOAL_TEMPLATES`, `ACHIEVEMENTS`, `WISH_TEMPLATES`, `CHAPTERS` (Typen siehe Task 7), `RESEARCH_CORE` (Typen siehe Task 6)
+- `Unlock = { villageLevel?: number; research?: string; chapter?: string; skill?: [SkillId, number] }`, `Cost = Partial<Record<string, number>>`, `Reward = { resources?: Cost; xp?: number; skillXp?: Partial<Record<SkillId, number>>; unlocks?: string[]; title?: string }`
+- `validateContent(): string[]` (leer = ok)
+
+Werte: Ressourcen, Gebäude, Rezepte, Pflanzen gemäß Spec 7.3–7.5 (≈38 Ressourcen, 25 Gebäude, 12 Deko, ≈25 Rezepte, 11 Pflanzen, 14 Skills, 7 Regionen, ≥40 Arten).
+
+- [ ] Step 1: Test `validateContent() returns no errors`; `every recipe output/input is a resource`; `every building recipe exists`; `every crop resource exists`; `SKILL_IDS.length === 14`; `region rects inside 0..63 and non-overlapping`; `at least 40 species`.
+- [ ] Step 2: Run → FAIL (Module fehlen).
+- [ ] Step 3: Datendateien + `validateContent` schreiben.
+- [ ] Step 4: Run → PASS. Commit.
+
+### Task 3: Kern-Grundlagen (RNG, Uhr, Fortschritt, Formeln, Weltgenerierung)
+
+**Files:** Create `src/core/types.ts`, `rng.ts`, `clock.ts`, `progression.ts`, `formulas.ts`, `worldgen.ts`; Tests `tests/core/{clock,progression,formulas,worldgen}.test.ts`
+
+**Interfaces (Produces):**
+- `type SkillId = 'farming'|'woodcutting'|'mining'|'crafting'|'trade'|'research'|'architecture'|'husbandry'|'cooking'|'nature'|'community'|'transport'|'decoration'|'adventure'`; `type Season = 0|1|2|3`; `type WeatherKind = 'clear'|'cloudy'|'rain'|'fog'|'storm'|'snow'`
+- `mulberry32(seed): () => number`; `hash2(a, b, seed): number` (0..1)
+- `clockAt(ms: number): Clock` mit `Clock { totalMinutes; day; hour; minute; dayFraction; season; dayOfSeason; year; weather; isNight; sunrise; sunset; daylight /*0..1*/ }`; `weatherFor(day: number, quarter: number): WeatherKind`
+- `xpToNext(level)`, `totalXpForLevel(level)`, `levelFromXp(xp): { level; into; needed; progress }`, `skillMultiplier(level) = 1 + 0.01·(level-1)`, `MAX_LEVEL`
+- `buildingCost(def, level): Cost`, `buildingSpeed(level)`, `constructionTime(def, level) = buildTime · level^0.85`, `workerSlots(def, level) = workers + floor((level-1)/10)` (max workers·3), `housingAt(def, level) = housing + floor((level-1)/5)`, `storageFor(level counts)`
+- `WorldMap { seed; heights: Float32Array /*65×65 Kachel-Ecken*/; tiles: Uint8Array /*64×64 TileKind*/; region: Uint8Array; riverPath: Vec2[]; bridge: { i: number; j: number; len: number; dir: 'x'|'z' } }`; `TileKind = 0 grass | 1 water | 2 sand | 3 rock | 4 cliff`; `generateWorld(seed): WorldMap`; `worldHeight(x, z, seed): number` (kontinuierlich, auch außerhalb des Rasters: Tal → Vorberge → Gebirge); `tileCenter(i, j): [x, z]`; `initialTrees(map): {i,j,species}[]`; `initialRocks(map)`
+
+- [ ] Step 1: Tests: `clockAt(EPOCH).season === 0 && hour === 0`; `clockAt(EPOCH + 7*1440*1000).season === 1`; `weatherFor` deterministisch und im Winter nie 'rain' ohne 'snow'-Alternative; `xpToNext(1) === 20`; `xpToNext` streng steigend 1..999; `levelFromXp(totalXpForLevel(n)).level === n` für n ∈ {1,2,10,100,999,1000}; `levelFromXp(1e300).level === 1000`; `buildingCost` steigend; `buildingSpeed(1) === 1`; `generateWorld(42)` deterministisch (gleiche Tiles bei gleichem Seed); Fluss hat ≥ 60 Wasser-Kacheln; Startregion hat ≥ 150 freie Gras-Kacheln; Brückenkachel liegt auf Wasser.
+- [ ] Step 2: Run → FAIL.
+- [ ] Step 3: Implementieren (Rauschen: eigenes 2D-Simplex in `rng.ts`, seedbar).
+- [ ] Step 4: Run → PASS. Commit.
+
+### Task 4: GameState, neue Partie, Aktionen, Ereignisse
+
+**Files:** Create `src/core/events.ts`, `newgame.ts`, `actions.ts`, `game.ts`, `conditions.ts`, `modifiers.ts`, `harmony.ts`; Test `tests/core/actions.test.ts`
+
+**Interfaces (Produces):**
+- `GameState` (siehe `types.ts`): `version, id, createdAt, lastTick, playerName, villageName, seed, resources, buildings: Building[], villagers: Villager[], trees: TreeEntity[], rocks: RockEntity[], nextId, regions: string[], villageXp, skillsXp: Record<SkillId, number>, unlocks: string[], research: { done: string[]; active: { id; progress } | null }, orders: Order[], orderRefill: number[], goals: { daily: GoalSet; weekly: GoalSet; giftDay: string }, achievements: Record<string, number>, stats: Record<string, number>, market: Record<string, number>, story: StoryState, codex: Record<string, { count: number; first: number }>, chronicle: ChronicleEntry[], flags: Record<string, number>, arrivalTimer: number`
+- `Building { id; type; i; j; rot: 0|1|2|3; level; construction: { kind: 'build'|'upgrade'; remaining; total } | null; workers: number[]; recipe: string | null; progress: number; status: 'idle'|'working'|'storage_full'|'missing_input'|'no_worker'|'constructing'; crop: { id: string; growth: number } | null; auto: boolean }`
+- `Villager { id; name; appearance: Appearance; traits: string[]; home: number | null; job: number | null; needs: { food; energy; fun; social }; mood; xp; friendship; favoriteFood; wish: Wish | null; wishTimer; arrivedAt; lastFoods: string[] }`
+- `class EventBus<E extends { type: string }> { on(fn): () => void; emit(e: E) }`; `GameEvent` Union (buildingPlaced/Changed/Removed, treeRemoved/Added, rockRemoved, villagerArrived/Changed, gain {resource, amount, i, j}, levelUp {track: SkillId|'village', level, rewards}, story, region, toast {text, kind}, species, research, order).
+- `newGame({ playerName, villageName, seed? }): GameState` (Dorfhalle, Wohnhaus, Feld mit Weizen, Tomas + Mira, Start-Ressourcen coins 150 wood 40 stone 20 wheat 10 bread 10)
+- `class Game { state; map: WorldMap; events; version; constructor(state); dispatch(action: Action): ActionResult; tick(nowMs); subscribe(fn): () => void; occupancy(): Int32Array }`
+- `Action` Union: `placeBuilding {building, i, j, rot}`, `upgradeBuilding {id}`, `moveBuilding {id, i, j, rot}`, `demolishBuilding {id}`, `assignWorker {buildingId, villagerId}`, `unassignWorker {villagerId}`, `setRecipe {buildingId, recipe}`, `setAuto {buildingId, auto}`, `plantCrop {buildingId, crop}`, `harvestField {buildingId}`, `fellTree {treeId}`, `mineRock {rockId}`, `sell {resource, amount}`, `buy {resource, amount}`, `startResearch {id}`, `deliverOrder {orderId}`, `discardOrder {orderId}`, `claimGoal {scope, index}`, `claimAchievement {id}`, `claimGift`, `fulfillWish {villagerId}`, `observeSpecies {speciesId}`, `unlockRegion {regionId}`, `storySceneDone {sceneId}`, `claimChapter {chapterId}`, `deliverObjective {chapterId, objectiveId}`, `rename {playerName?, villageName?}`
+- `ActionResult = { ok: true } | { ok: false; reason: string }` (Deutsch)
+- `canPlace(game, type, i, j, rot): { ok: boolean; reason?: string }`; `footprint(def, rot): [w, d]`
+- `isUnlocked(state, kind: 'building'|'crop'|'recipe'|'research', id): boolean`; `evaluate(state, cond: Condition): { done: boolean; value: number; target: number }`
+- `getModifiers(state): Modifiers` (gecacht pro `game.version`): `speed(buildingType)`, `yield(cropId)`, `storageBonus`, `sellBonus`, `wellRadius`, `offSeason`, `moodBonus`, `harmonyBonus`, `researchSlots`, `buildSlots`
+- `computeHarmony(state, map): number` (0..100) laut Spec 7.11
+
+- [ ] Step 1: Tests: Platzieren auf Wasser → `ok:false`; in gesperrter Region → false; auf Baum → false; überlappend → false; außerhalb Raster → false; gedreht 3×2 prüft 2×3-Fußabdruck; gültig → Ressourcen abgezogen + `buildingPlaced`-Event + `construction` gesetzt; zu wenig Ressourcen → false ohne Abzug; `upgradeBuilding` erhöht nach Bauzeit die Stufe; `fellTree` gibt Holz und entfernt Baum; `sell` gibt Taler, senkt Marktfaktor; `assignWorker` max. Arbeitsplätze; `plantCrop` nur freigeschaltete Pflanzen; `harvestField` nur bei growth ≥ 1.
+- [ ] Step 2: Run → FAIL. Step 3: Implementieren. Step 4: Run → PASS. Commit.
+
+### Task 5: Simulation (Tick + Offline)
+
+**Files:** Create `src/core/sim/*.ts`; Test `tests/core/sim.test.ts`
+
+**Interfaces (Produces):** `simulate(game: Game, fromMs: number, toMs: number): SimSummary` mit `SimSummary { seconds; produced: Record<string, number>; harvested: number; levelUps: number; arrivals: string[] }`. Schrittweite ≤ 1 s live, 60 s offline, Deckel `MAX_OFFLINE_MS = 14 Tage`. Teilsysteme `stepConstruction`, `stepProduction`, `stepFields`, `stepVillagers`, `stepEconomy` (Markt-Erholung 2 %/Spielstunde, Aufträge nachfüllen nach 90 s), `stepResearch`, `stepArrivals` (180 s Basis, nur bei freiem Wohnraum), `stepGoals` (Tages-/Wochenwechsel per Lokaldatum), `stepStory`.
+
+Werte: Lager-Kapazität `150 + 50·Dorfhalle + Σ 200·L^0.85 (Lagerhaus) + Forschung`; Laune `0.35 food + 0.2 energy + 0.25 fun + 0.2 social + Modifikatoren`, Effizienz `0.6 + 0.8·mood/100`; Hunger −100 in 960 s, Essen ab < 60; Holzfäller-Faktor `clamp(Bäume im Radius 6 / 6, 0.2, 1.5)`; Feld: außerhalb Saison 25 %, Regen +50 %, Brunnen im Radius +25 %.
+
+- [ ] Step 1: Tests: Sägewerk mit Arbeiter verbraucht 3 Holz → 2 Bretter nach 30 s; volles Lager → Status `storage_full`, keine Verluste; fehlende Eingaben → `missing_input`; Weizen reift in 120 s in Frühling, 4× länger im Winter; Regen beschleunigt; Bewohner isst bei Hunger < 60 und Laune steigt mit Abwechslung; neuer Bewohner nur bei freiem Wohnraum; `simulate` über 30 Tage endet < 2000 ms und begrenzt auf 14 Tage; XP aus Produktion → `levelUp`-Event; Bauauftrag schließt ab und emittiert `buildingChanged`.
+- [ ] Step 2–4: FAIL → Implementieren → PASS. Commit.
+
+### Task 6: Forschung
+
+**Files:** Create `src/data/research.ts` (Kern), `src/core/sim/research.ts`; Test `tests/core/research.test.ts`
+
+**Interfaces:** `ResearchDef { id; name; description; category: ResearchCategory; cost: { knowledge: number; resources?: Cost }; time: number; requires: string[]; villageLevel: number; effects: Effect[]; tier?: number }`; `Effect = { kind: 'speed'; target: string; amount } | { kind: 'yield'; target: string; amount } | { kind: 'unlock'; id: string } | { kind: 'storage'|'sellPrice'|'wellRadius'|'offSeason'|'mood'|'harmony'|'researchSlots'|'buildSlots'|'moveSpeed'; amount }`; `allResearch(): ResearchDef[]` (≈40 Kern + 10 Kategorien × 100 Meisterschaftsstufen, Kosten `60 · tier^1.7`); `researchById(id)`.
+
+- [ ] Step 1: Tests: `allResearch().length >= 1040`; alle `requires` existieren; keine Zyklen; `startResearch` ohne Voraussetzung → false; mit Wissen → Abzug + aktiv; nach `time` Sekunden → `done` + Effekt in `getModifiers` sichtbar.
+- [ ] Step 2–4: FAIL → Implementieren → PASS. Commit.
+
+### Task 7: Story-Engine, Aufträge, Ziele, Erfolge, Chronik, Wünsche, Naturbuch
+
+**Files:** Create `src/data/story.ts`, `src/core/sim/story.ts`, `src/core/sim/goals.ts`; Tests `tests/core/story.test.ts`, `tests/core/goals.test.ts`
+
+**Interfaces:**
+- `Condition = { kind: 'villageLevel'; min } | { kind: 'chapterDone'; id } | { kind: 'season'; is: Season } | { kind: 'harmony'; min } | { kind: 'villagers'; min } | { kind: 'building'; id; min; level? } | { kind: 'stat'; id; min } | { kind: 'flag'; id } | { kind: 'region'; id } | { kind: 'species'; min } | { kind: 'avgMood'; min }`
+- `ChapterDef { id; act; title; trigger: Condition[]; intro: SceneDef; objectives: ObjectiveDef[]; outro: SceneDef; reward: Reward; effects?: { flags?: string[]; regions?: string[]; unlocks?: string[] } }`, `SceneDef { id; lines: { speaker: string; text: string; mood?: 'happy'|'neutral'|'sad'|'surprised'|'thinking' }[] }`, `ObjectiveDef { id; text; condition?: Condition; deliver?: Cost }`
+- `StoryState { chapter: string | null; phase: 'intro'|'active'|'outro'|'reward'|'waiting'; delivered: string[]; done: string[]; seen: string[] }`
+- `Order { id; items: Cost; reward: Reward; tier }`, `GoalSet { key: string; goals: { template: string; target: number; base: number; claimed: boolean }[] }`
+- `CHAPTERS`: prolog, k1…k9 (Spec 8), Texte warm und ruhig, `{player}`/`{village}`-Platzhalter.
+
+- [ ] Step 1: Tests: neue Partie → Kapitel `prolog` Phase `intro`; `storySceneDone('prolog_intro')` → `k1` intro; Ziel `stat trees_felled ≥ 3` erfüllt nach 3× `fellTree`; Liefer-Ziel zieht Ressourcen ab; `claimChapter` gibt Belohnung + Effekte (k4 → Region `ostwiese`, Flag `bridge`); k5 wartet bis Trigger; Aufträge: 3 Startaufträge, Liefern gibt Taler/XP und füllt nach 90 s nach; Tagesziele wechseln mit Datum; Erfolgsstufen 10/100/1000…; `observeSpecies` erhöht Zähler und gibt beim ersten Mal XP.
+- [ ] Step 2–4: FAIL → Implementieren → PASS. Commit.
+
+### Task 8: Speichern/Laden lokal + Hintergrund-Aufholen
+
+**Files:** Create `src/core/save.ts`, `src/services/saveStores.ts`; Test `tests/core/save.test.ts`
+
+**Interfaces:** `SAVE_VERSION = 1`; `serialize(state): string`; `deserialize(text): GameState` (wirft `SaveError`); `migrate(raw): GameState`; `interface SaveStore { load(): Promise<SaveRecord | null>; save(rec: SaveRecord): Promise<void> }`; `SaveRecord { data: string; updatedAt: number; device: string }`; `LocalSaveStore(key)`; Sicherungskopie unter `key + ':backup'` bei Lesefehler.
+
+- [ ] Step 1: Tests: Rundreise `deserialize(serialize(s))` deep-equal; kaputtes JSON → `SaveError`; Version 0-Fixture → migriert; `LocalSaveStore` mit Fake-Storage speichert/liest; beschädigter Eintrag → Backup angelegt, `load()` → null.
+- [ ] Step 2–4: FAIL → Implementieren → PASS. Commit.
+
+### Task 9: Render-Fundament (Himmel, Gelände, Berge, Licht, Kamera, Post-FX)
+
+**Files:** Create `src/world/WorldView.ts`, `quality.ts`, `env/Environment.ts`, `materials/toon.ts`, `materials/noiseTexture.ts`, `sky/Sky.ts`, `sky/Clouds.ts`, `terrain/Terrain.ts`, `terrain/GroundPaint.ts`, `terrain/Mountains.ts`, `camera/CameraController.ts`, `fx/PostFX.ts`; e2e `tests/e2e/smoke.mjs`
+
+**Interfaces:**
+- `type Quality = 'low'|'medium'|'high'|'ultra'`; `detectQuality(): Quality`; `QUALITY: Record<Quality, { dpr; shadows: 0|1024|2048|4096; msaa; bloom; grass; flowers; shafts; farTrees }>`
+- `class Environment { uniforms: SharedUniforms; update(clock: Clock, dt: number, opts: { lockSeason?: Season }) }` – `SharedUniforms` = `{ uTime, uSunDir, uSunColor, uSkyTop, uSkyHorizon, uAmbientSky, uAmbientGround, uShadowTint, uRimColor, uFogColor, uFogDensity, uFogHeight, uSnow, uAutumn, uSpring, uWinterBare, uWind, uRain, uWet, uNight, uCloudOffset, uNoise }` (alle `{ value }`)
+- `createToonMaterial(env, opts: { vertexColors?: boolean; color?: number; emissiveNight?: number; wind?: 'none'|'tree'|'grass'; skinning?: boolean; snow?: boolean; transparent?: boolean }): THREE.ShaderMaterial` (weiche 3-Stufen-Schattierung, farbige Schatten, Randlicht, Schatten-Map, Nebel mit atmosphärischer Perspektive)
+- `class WorldView { constructor(canvas, game, opts: { quality: Quality }); start(); stop(); dispose(); setQuality(q); setMode(m: 'play'|'intro'|'backdrop'); focusOn(i, j, dist?); onSelect(cb); beginPlacement(...); readonly camera; readonly env }`
+- `class CameraController { target: Vector3; distance; yaw; pitch; attach(dom); update(dt); flyTo(target, dist, yaw?, pitch?, seconds) }` (1 Finger = schieben, 2 Finger = Zoom/Drehen/Neigen, Maus links schieben, rechts drehen, Rad zoomen; Grenzen Abstand 10–170, Neigung 25°–72°)
+- `class PostFX { constructor(renderer, scene, camera, quality); render(); setSize(w, h) }` (RenderPass → Bloom → FinalPass: Tonemapping, sRGB, Anime-Grading, Vignette)
+
+- [ ] Step 1: `tests/e2e/smoke.mjs` (Playwright): Vite-Preview starten, Seite laden mit `?dev=1&skipIntro=1`, warten auf `window.__wolkental.ready`, Screenshot Desktop 1280×800 + Handy (iPhone 13), prüfen dass Canvas nicht einfarbig ist (Pixel-Varianz > Schwelle).
+- [ ] Step 2: Run → FAIL. Step 3: Implementieren. Step 4: Run → PASS + Screenshots ansehen (Himmel, Berge, Tal, Sonne). Commit.
+
+### Task 10: Wasser und Wasserfall
+
+**Files:** Create `src/world/water/Water.ts`, `Waterfall.ts` · Interfaces: `new Water(env, map)` (Tiefe/Fluss-Textur aus `worldHeight`, Ufer-Schaum, Glitzern, Fresnel-Himmel, Flussbett-Steine, Seerosen, Schilf), `new Waterfall(env, from, to)` (Streifen-Shader, Gischt, Nebel). Prüfung: Screenshot zeigt Fluss + See + Wasserfall. Commit.
+
+### Task 11: Vegetation und Bodendetails
+
+**Files:** Create `src/world/vegetation/TreeFactory.ts`, `Forest.ts`, `Grass.ts`, `GroundDetails.ts`
+
+**Interfaces:** `TREE_SPECIES = ['oak','pine','birch','cherry','maple','willow']`; `buildTree(species, seed, lod: 0|1): { geometry: BufferGeometry }` (Attribute `aLeaf`, `aHeight`, Blatt-Normalen kugelförmig); `class Forest { constructor(env, game, quality); sync(); pick(ray): number | null }` (Instanzen je Art/Variante; Deko-Wälder an Hängen); `class Grass { constructor(env, map, groundPaint, quality) }` (Halme, Wind, Belegungs-Maske, Schnee); `class GroundDetails` (Blumen ≥ 8 Formen, Farne, Klee, Pilze, Kiesel, Büsche, Laub).
+
+- Prüfung: Screenshots Frühling/Herbst/Winter (per `?season=`) zeigen unterschiedliche Farben, keine Löcher. Commit.
+
+### Task 12: Gebäude
+
+**Files:** Create `src/world/buildings/kit.ts`, `BuildingFactory.ts`, `BuildingLayer.ts`
+
+**Interfaces:** `tierFor(level): number` (Stufen 1/5/10/25/50/100/250/500/1000 → 0..8); `buildBuildingModel(type, tier, seed): BuildingModel { geometry; windows?: BufferGeometry; animated: THREE.Object3D[]; smoke: Vector3[]; lights: Vector3[] }`; Bausatz: `stoneFoundation`, `timberWalls`, `stoneWalls`, `gableRoof` (Einzelschindeln, Moos), `chimney`, `windowSet` (Läden, Blumenkasten), `door`, `lantern`, `fence`, `props` (Fässer, Kisten, Holzstapel, Heu, Säcke); `class BuildingLayer { constructor(env, game); sync(); pick(ray): number | null; update(dt) }` (Baugerüst während Bau, Feld-Pflanzen in 4 Stufen, Windmühlenflügel, Rauch-Punkte, Fenster nachts warm).
+
+- Prüfung: Debug-Szene `?dev=buildings` zeigt alle Typen in Stufe 1, 10, 50; Screenshot. Commit.
+
+### Task 13: Einwohner, Tiere, Naturbuch-Wesen
+
+**Files:** Create `src/world/characters/CharacterFactory.ts`, `VillagerLayer.ts`, `pathfinding.ts`, `src/world/animals/AnimalFactory.ts`, `AnimalLayer.ts`, `src/world/fauna/Fauna.ts`, `src/world/portraits/PortraitRenderer.ts`; Test `tests/core/pathfinding.test.ts`
+
+**Interfaces:** `Appearance { skin; hair; hairStyle: 0..5; eyes; outfit: 0..4; top; bottom; accessory: 0..4; height }`; `buildCharacter(appearance): THREE.SkinnedMesh` (Knochen: root, hips, spine, head, armL, armR, legL, legR; große Anime-Augen mit Glanzpunkten, Strähnen-Frisuren mit Glanzband); `findPath(passable: (i,j)=>number, from, to): [i,j][]` (A*, Wege billiger); `VillagerLayer.update(dt, clock)` (Tagesablauf: 6–17 Arbeit, 17–21 Platz/Teehaus, 21–6 Zuhause); Tiere je Stall; `Fauna` spawnt Arten nach Bedingungen, `pick(screenX, screenY): string | null` (40 px Toleranz); `renderPortrait(appearance, mood): string` (dataURL).
+
+- [ ] Test: `findPath` findet Weg um Wasser, bevorzugt Wege, gibt [] bei unerreichbar. Run → FAIL → Implementieren → PASS. Screenshot nah an Figuren. Commit.
+
+### Task 14: Wetter und Effekte
+
+**Files:** Create `src/world/fx/Weather.ts`, `Particles.ts`, `LightShafts.ts` · Regen (Streifen + Nässe), Schnee (Flocken + `uSnow`), Nebelbänke, Blüten/Blätter, Glühwürmchen, Pollen, Rauch, Lichtstrahlen, Ernte-/Level-Funkeln. Prüfung: Screenshots `?weather=rain`, `?weather=snow&season=3`, `?hour=20`. Commit.
+
+### Task 15: Interaktion (Auswählen, Platzieren, Fällen)
+
+**Files:** Create `src/world/input/Picker.ts`, `src/world/placement/Placement.ts`
+
+**Interfaces:** `Selection = { kind: 'building'; id } | { kind: 'tree'; id } | { kind: 'rock'; id } | { kind: 'villager'; id } | { kind: 'species'; speciesId } | { kind: 'tile'; i; j } | null`; `Placement.begin(type)`, `.moveTo(i, j)`, `.rotate()`, `.confirm(): ActionResult`, `.cancel()`, `.state: { i; j; rot; valid; reason? }`; Mal-Modus für Wege/Zäune/Beete (Ziehen platziert mehrere).
+
+- Prüfung (e2e): Bauen-Menü → Wohnhaus → Bestätigen → Gebäude im State + sichtbar. Commit.
+
+### Task 16: UI-Gerüst
+
+**Files:** Create `src/app/store.ts`, `i18n.ts`, `styles/theme.css`, `ui/{Panel,Button,Bar,Icon,ResourceChip,Modal}.tsx`, `hud/{TopBar,BottomNav,Toasts,SelectionCard,PlacementBar,ObjectiveTracker,FloatingGains}.tsx`, `src/world/icons/IconRenderer.ts`
+
+**Interfaces:** `useGame<T>(selector: (g: Game) => T): T` (useSyncExternalStore auf `game.version`); `GameContext`, `ViewContext`; `IconRenderer.get(key: string): string` (dataURL, 3D-gerenderte Ressourcen-/Gebäude-Icons, Cache).
+
+- Prüfung: Handy-Screenshot: oben Ressourcen + Level + Uhr/Jahreszeit/Wetter, unten Navigation, nichts überlappt die Safe-Area. Commit.
+
+### Task 17: Panels
+
+**Files:** Create `src/app/panels/{BuildPanel,BuildingPanel,VillagersPanel,StoragePanel,MarketPanel,OrdersPanel,SkillsPanel,ResearchPanel,CodexPanel,ChroniclePanel,SettingsPanel,WelcomeBack}.tsx`
+
+- Jedes Panel nutzt nur `dispatch`/`useGame`. Forschungsbaum: Kategorien als Spalten, Meisterschaft virtualisiert (nur sichtbare Stufen). Skills: Level, Fortschritt, nächster Meilenstein. Prüfung: e2e öffnet jedes Panel ohne Fehler in der Konsole. Commit.
+
+### Task 18: Story-Präsentation
+
+**Files:** Create `src/world/intro/IntroCinematic.ts`, `src/app/screens/{NewGameScreen,IntroOverlay}.tsx`, `src/app/hud/DialogueOverlay.tsx`
+
+**Interfaces:** `IntroCinematic.play(view, onLine: (i) => void, onDone)`, Kamerapfad (CatmullRom) über Wolken → Gipfel → Pass → Tal, ≈45 s, überspringbar; Dialog mit Porträt, Schreibmaschinen-Effekt, Antippen = weiter.
+
+- Prüfung (e2e): neue Partie → Intro überspringen → Namen eingeben → Dialog K1 → Ziel-Tracker zeigt „Fälle 3 Bäume“. Commit.
+
+### Task 19: Konto und Cloud-Speicher
+
+**Files:** Create `src/services/{config,supabase,auth,SaveManager}.ts`, `src/app/screens/AuthScreen.tsx`, `supabase/migrations/001_init.sql`; Test `tests/core/saveManager.test.ts`
+
+**Interfaces:** `getConfig(): { supabaseUrl?: string; supabaseKey?: string; cloudEnabled: boolean }`; `auth.signUp(email, pw, villageName)`, `signIn`, `signOut`, `requestReset(email)`, `updatePassword(pw)`, `onChange(cb)`; `class CloudSaveStore implements SaveStore` (Tabelle `saves(user_id pk, data jsonb, version int, updated_at timestamptz, device text)`); `class SaveManager { constructor(local: SaveStore, cloud: SaveStore | null); loadBest(): Promise<{ state; conflict?: { local; cloud } }>; schedule(state); flush(): Promise<void>; status: 'saved'|'saving'|'offline'|'error' }` (Autosave 20 s, `visibilitychange`/`pagehide`).
+
+- [ ] Test: Cloud neuer als lokal und anderes Gerät → `conflict` gesetzt; Cloud-Fehler beim Speichern → Status `offline`, lokale Kopie trotzdem geschrieben, späterer Erfolg → `saved`; nur lokal vorhanden + Cloud leer → lokaler Stand wird hochgeladen (Gast-Übernahme).
+- [ ] FAIL → Implementieren → PASS. SQL mit RLS (`auth.uid() = user_id`). Commit.
+
+### Task 20: Audio
+
+**Files:** Create `src/world/audio/AudioEngine.ts` · Generative Musik (ruhige Pads + pentatonische Melodie, Hall), Natur-Ambiente (Wind, Vögel tags, Grillen nachts, Regen, Fluss), UI-Klänge; Lautstärke Musik/Umgebung/Effekte; Start nach erster Geste. Prüfung: keine Konsolenfehler, Mute funktioniert. Commit.
+
+### Task 21: Leistung, Mobil-Feinschliff, Balance-Skript
+
+**Files:** Modify `quality.ts`, `WorldView.ts`; Create `public/manifest.webmanifest`, `public/icon.svg`, `scripts/balance.ts`
+
+- Dynamische Auflösung (FPS < 28 → DPR runter), `webglcontextlost` → Overlay + Neuaufbau, Draw-Call-Budget (`renderer.info.render.calls` < 350 bei high), Balance-Skript druckt geschätzte Zeiten bis Level 10/25/50/100/250/500/1000. Commit.
+
+### Task 22: Doku, Endkontrolle, Push
+
+**Files:** Create `README.md`, `docs/SETUP.md`
+
+- `npm run typecheck && npm test && npm run build && npm run e2e` → alles grün, Screenshots Handy/Desktop ansehen; Push auf `claude/brave-brahmagupta-yki4yw`.
