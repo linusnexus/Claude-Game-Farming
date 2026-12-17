@@ -71,7 +71,9 @@ vec3 toonShade(vec3 base, vec3 n, vec3 v, float shadow, float rimAmt) {
   float lit = toonRamp(ndl) * shadow;
   vec3 hemi = mix(uAmbientGround, uAmbientSky, n.y * 0.5 + 0.5);
   // Schatten: dunklere, kühle (blau-violette) Fassung der Grundfarbe – nie schwarz
-  vec3 shadowCol = base * (hemi + uShadowTint * 0.6);
+  // (im Schatten etwas entsättigt, damit das kühle Umgebungslicht die Farbe trägt – wie gemalt)
+  vec3 shadowBase = mix(vec3(luma(base)), base, 0.75);
+  vec3 shadowCol = shadowBase * (hemi + uShadowTint * 0.6);
   // Sonnenlicht färbt nur zu drei Vierteln ein, damit Gras auch abends noch Gras bleibt
   float sm = max(max(uSunColor.r, uSunColor.g), max(uSunColor.b, 1e-4));
   vec3 sunTint = sm * mix(vec3(1.0), uSunColor / sm, 0.75);

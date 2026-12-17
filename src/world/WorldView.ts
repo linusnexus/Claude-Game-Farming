@@ -16,6 +16,8 @@ import { Terrain } from './terrain/Terrain';
 import { Mountains } from './terrain/Mountains';
 import { CameraController } from './camera/CameraController';
 import { PostFX } from './fx/PostFX';
+import { Water } from './water/Water';
+import { Waterfall } from './water/Waterfall';
 
 export type ViewMode = 'play' | 'intro' | 'backdrop';
 
@@ -74,6 +76,8 @@ export class WorldView {
   private terrain: Terrain | null = null;
   private mountains: Mountains | null = null;
   private clouds: Clouds | null = null;
+  private water: Water | null = null;
+  private falls: Waterfall[] = [];
   private post: PostFX | null = null;
   private raf = 0;
   private running = false;
@@ -221,6 +225,25 @@ export class WorldView {
     this.terrain = new Terrain(this.env, seed, this.paint.texture, s.terrainStep);
     this.clouds = new Clouds(this.env, seed, s);
     this.scene.add(this.mountains.mesh, this.terrain.mesh, this.clouds.group);
+    // Fluss, See, Wasserfall an der Nordklippe und Überlauf über die Südkante ins Wolkenmeer
+    const map = this.game.map;
+    this.water = new Water(this.env, map, s.waterDetail);
+    const wf = map.waterfall;
+    const sf = map.southFall;
+    this.falls = [
+      new Waterfall(this.env, new Vector3(wf.x, wf.top, wf.topZ), new Vector3(wf.x, wf.bottom, wf.bottomZ), {
+        width: wf.width,
+        seed,
+        detail: s.waterDetail,
+      }),
+      new Waterfall(this.env, new Vector3(sf.x, sf.top, sf.z), new Vector3(sf.x, -45, sf.z + 6), {
+        width: sf.width,
+        seed,
+        detail: s.waterDetail,
+        splash: false,
+      }),
+    ];
+    this.scene.add(this.water.group, ...this.falls.map((f) => f.group));
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality);
   }
 
@@ -234,6 +257,16 @@ export class WorldView {
       this.scene.remove(this.clouds.group);
       this.clouds.dispose();
     }
+    if (this.water) {
+      this.scene.remove(this.water.group);
+      this.water.dispose();
+    }
+    for (const f of this.falls) {
+      this.scene.remove(f.group);
+      f.dispose();
+    }
+    this.water = null;
+    this.falls = [];
     this.post?.dispose();
     this.terrain = null;
     this.mountains = null;

@@ -26,6 +26,8 @@ export interface QualitySettings {
   mountainSegments: number;
   /** Anzahl Kumuluswolken am Himmel */
   clouds: number;
+  /** Ufer-Details und Gischt (Seerosen, Schilf, Steine, Spritzer) */
+  waterDetail: number;
 }
 
 export const QUALITY: Record<Quality, QualitySettings> = {
@@ -41,6 +43,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     terrainStep: 1,
     mountainSegments: 192,
     clouds: 10,
+    waterDetail: 0.4,
   },
   medium: {
     dpr: 1.5,
@@ -54,6 +57,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     terrainStep: 0.75,
     mountainSegments: 288,
     clouds: 16,
+    waterDetail: 0.7,
   },
   high: {
     dpr: 2,
@@ -67,6 +71,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     terrainStep: 0.5,
     mountainSegments: 384,
     clouds: 22,
+    waterDetail: 1,
   },
   ultra: {
     dpr: 2.5,
@@ -80,6 +85,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     terrainStep: 0.5,
     mountainSegments: 512,
     clouds: 30,
+    waterDetail: 1.3,
   },
 };
 

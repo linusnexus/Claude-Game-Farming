@@ -123,8 +123,8 @@ void main() {
   float h0 = seaH(vWP.xz);
   float hx = seaH(vWP.xz + vec2(e, 0.0));
   float hz = seaH(vWP.xz + vec2(0.0, e));
-  vec3 n = normalize(vec3((h0 - hx) * 22.0, 1.0, (h0 - hz) * 22.0));
-  vec3 col = cloudShade(n, vWP, (h0 - 0.5) * 0.6);
+  vec3 n = normalize(vec3((h0 - hx) * 10.0, 1.0, (h0 - hz) * 10.0));
+  vec3 col = cloudShade(n, vWP, 0.25 + (h0 - 0.5) * 0.4);
   gl_FragColor = vec4(col, 1.0);
 }
 `;

@@ -43,6 +43,16 @@ const CASES = [
       view.cam.jumpTo(view.cam.target.clone(), 170, 1.55, 0.5);
     },
   },
+  {
+    // Fluss, Bergsee und der Wasserfall an der Nordklippe
+    name: 'water',
+    query: 'dev=1&skipIntro=1&quality=high&weather=clear&hour=16',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    setup: () => {
+      const cam = window.__wolkental.view.cam;
+      cam.jumpTo(cam.target.clone().set(24, 0, -5), 105, 0.12, 0.42);
+    },
+  },
 ];
 
 function log(...a) {

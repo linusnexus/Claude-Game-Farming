@@ -167,6 +167,8 @@ vec3 groundAlbedo(vec3 wp, vec3 n, out float rockOut) {
 
   // Bemalung mit ausgefransten Rändern: Wege/Sand, Ackerboden, Kies/Pflaster
   float pathAmt = smoothstep(0.3, 0.7, paint.r + (nz2.r - 0.5) * 0.5 + (fine - 0.5) * 0.15);
+  // Sand und Wege nur auf flachem Boden, nicht an Klippen
+  pathAmt *= 1.0 - smoothstep(0.35, 0.6, slope);
   vec3 pathCol = mix(RGB(226, 190, 130), RGB(242, 214, 158), nz3.r) * (0.93 + 0.1 * fine);
   col = mix(col, pathCol, pathAmt);
   vec3 soilCol = mix(RGB(108, 72, 48), RGB(136, 94, 60), fine);

@@ -72,9 +72,9 @@ interface LightKey {
 const KEYS: LightKey[] = [
   { e: -20, top: 0x050b24, horizon: 0x141f4a, sun: 0x8fa6ff, sunI: 0.32, ambSky: 0x2a3d80, ambGround: 0x0e1534, amb: 0.55, shadow: 0x3a3aa0, rim: 0x5a78d8, fog: 0x131d45 },
   { e: -6, top: 0x121a52, horizon: 0x6a3088, sun: 0x9a8ae0, sunI: 0.2, ambSky: 0x40358e, ambGround: 0x20163a, amb: 0.6, shadow: 0x3e2e9c, rim: 0xb860a8, fog: 0x40306e },
-  { e: -3, top: 0x1a2266, horizon: 0xd83a6a, sun: 0xd070a0, sunI: 0.12, ambSky: 0x4e3a9a, ambGround: 0x2c1a3a, amb: 0.6, shadow: 0x3c2a9e, rim: 0xe0609a, fog: 0x7a3a7a },
-  { e: 0, top: 0x1f2a7a, horizon: 0xff5a1f, sun: 0xff6a24, sunI: 0.95, ambSky: 0x6a50b0, ambGround: 0x4a2838, amb: 0.6, shadow: 0x3a2aa0, rim: 0xff7a40, fog: 0xa04a8a },
-  { e: 4, top: 0x2846a6, horizon: 0xff7a2c, sun: 0xff8436, sunI: 1.15, ambSky: 0x7a6cc4, ambGround: 0x56343a, amb: 0.62, shadow: 0x4232a8, rim: 0xff9450, fog: 0xc0607a },
+  { e: -3, top: 0x1a2266, horizon: 0xd83a6a, sun: 0xd070a0, sunI: 0.12, ambSky: 0x4e3a9a, ambGround: 0x2c1a3a, amb: 0.66, shadow: 0x3c2a9e, rim: 0xe0609a, fog: 0x7a3a7a },
+  { e: 0, top: 0x1f2a7a, horizon: 0xff5a1f, sun: 0xff6a24, sunI: 0.95, ambSky: 0x6a50b0, ambGround: 0x4a2838, amb: 0.7, shadow: 0x3a2aa0, rim: 0xff7a40, fog: 0xa04a8a },
+  { e: 4, top: 0x2846a6, horizon: 0xff7a2c, sun: 0xff8436, sunI: 1.15, ambSky: 0x7a6cc4, ambGround: 0x56343a, amb: 0.7, shadow: 0x4232a8, rim: 0xff9450, fog: 0xc0607a },
   { e: 9, top: 0x2c5cc0, horizon: 0xffae58, sun: 0xffa04c, sunI: 1.3, ambSky: 0x8e9ad8, ambGround: 0x5e4a3a, amb: 0.6, shadow: 0x4c40b4, rim: 0xffb870, fog: 0xeea47e },
   { e: 15, top: 0x2a6cd6, horizon: 0xf6dcc0, sun: 0xffc890, sunI: 1.35, ambSky: 0x9cb4ea, ambGround: 0x66684a, amb: 0.64, shadow: 0x5a54c6, rim: 0xffdcb0, fog: 0xb0c8ee },
   { e: 22, top: 0x2478e8, horizon: 0xa8d8ff, sun: 0xffe2b8, sunI: 1.4, ambSky: 0xa0c0f2, ambGround: 0x6c7a52, amb: 0.68, shadow: 0x6460d0, rim: 0xffeed0, fog: 0x94c2f2 },
