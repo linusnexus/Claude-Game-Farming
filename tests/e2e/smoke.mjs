@@ -53,6 +53,27 @@ const CASES = [
       cam.jumpTo(cam.target.clone().set(24, 0, -5), 105, 0.12, 0.42);
     },
   },
+  {
+    // Herbstwald aus der Nähe: jeder Baum und Felsen des Spielstands steht da, dazu Gras, Blumen und Büsche
+    name: 'forest-autumn',
+    query: 'dev=1&skipIntro=1&quality=high&weather=clear&season=2&hour=14',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    setup: () => {
+      const cam = window.__wolkental.view.cam;
+      cam.jumpTo(cam.target.clone(), 40, -0.4, 0.62);
+    },
+    verify: () => {
+      const w = window.__wolkental;
+      const i = w.info();
+      const s = w.game.state;
+      const out = [];
+      if (i.season !== 2) out.push(`Jahreszeit ${i.season} statt Herbst`);
+      if (i.trees !== s.trees.length) out.push(`${i.trees} von ${s.trees.length} Bäumen gezeigt`);
+      if (i.rocks !== s.rocks.length) out.push(`${i.rocks} von ${s.rocks.length} Felsen gezeigt`);
+      if (i.details < 1000) out.push(`nur ${i.details} Bodendetails`);
+      return out;
+    },
+  },
 ];
 
 function log(...a) {
@@ -121,6 +142,7 @@ async function runCase(browser, base, c) {
     await page.evaluate(c.setup);
     await page.waitForTimeout(1500);
   }
+  if (c.verify) problems.push(...(await page.evaluate(c.verify)));
   const info = await page.evaluate(() => window.__wolkental.info?.());
   const png = await page.screenshot();
   writeFileSync(path.join(outDir, `${c.name}.png`), png);

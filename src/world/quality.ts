@@ -28,6 +28,8 @@ export interface QualitySettings {
   clouds: number;
   /** Ufer-Details und Gischt (Seerosen, Schilf, Steine, Spritzer) */
   waterDetail: number;
+  /** Detailstufe der Bäume im Tal (0 = Blattbüschel mit Blattkarten, 1 = sparsame Fernform) */
+  treeLod: 0 | 1;
 }
 
 export const QUALITY: Record<Quality, QualitySettings> = {
@@ -44,6 +46,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     mountainSegments: 192,
     clouds: 10,
     waterDetail: 0.4,
+    treeLod: 1,
   },
   medium: {
     dpr: 1.5,
@@ -58,6 +61,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     mountainSegments: 288,
     clouds: 16,
     waterDetail: 0.7,
+    treeLod: 0,
   },
   high: {
     dpr: 2,
@@ -72,6 +76,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     mountainSegments: 384,
     clouds: 22,
     waterDetail: 1,
+    treeLod: 0,
   },
   ultra: {
     dpr: 2.5,
@@ -86,6 +91,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     mountainSegments: 512,
     clouds: 30,
     waterDetail: 1.3,
+    treeLod: 0,
   },
 };
 

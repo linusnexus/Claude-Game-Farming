@@ -93,3 +93,38 @@ export function createNoiseTexture(size = 256, seed = 4711): DataTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+/** Liest die Rausch-Textur auf der CPU: (u, v) wie im Shader (wiederholend, bilinear), Kanal 0–3 → 0..1 */
+export type NoiseSampler = (u: number, v: number, channel: number) => number;
+
+const samplerCache = new Map<string, NoiseSampler>();
+
+/** Dieselben Werte wie `texture2D(uNoise, …)` in den Shadern – damit z. B. Bäume genau in den gemalten Waldflecken stehen. */
+export function noiseSampler(size = 256, seed = 4711): NoiseSampler {
+  const key = `${size}:${seed}`;
+  const cached = samplerCache.get(key);
+  if (cached) return cached;
+  const tex = createNoiseTexture(size, seed);
+  const data = tex.image.data as Uint8Array;
+  tex.dispose();
+  const at = (x: number, y: number, ch: number) => {
+    const xi = ((x % size) + size) % size;
+    const yi = ((y % size) + size) % size;
+    return data[(yi * size + xi) * 4 + ch];
+  };
+  const sampler: NoiseSampler = (u, v, ch) => {
+    const x = u * size - 0.5;
+    const y = v * size - 0.5;
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const tx = x - x0;
+    const ty = y - y0;
+    const a = at(x0, y0, ch);
+    const b = at(x0 + 1, y0, ch);
+    const c = at(x0, y0 + 1, ch);
+    const d = at(x0 + 1, y0 + 1, ch);
+    return (a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty) / 255;
+  };
+  samplerCache.set(key, sampler);
+  return sampler;
+}

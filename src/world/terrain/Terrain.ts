@@ -85,8 +85,8 @@ export function buildTerrainGeometry(seed: number, step: number, half = TERRAIN_
   return g;
 }
 
-/** Bodenfärbung (Albedo, linear) – gemeinsam für Tal und Gebirge */
-export const GROUND_LIB = /* glsl */ `
+/** Bodenbemalung lesen (Wege/Sand, Ackerboden, Kies, Wiesenblumen) – auch für Gras und Bodendetails */
+export const PAINT_LIB = /* glsl */ `
 uniform sampler2D uPaint;
 uniform float uPaintOn;
 
@@ -98,6 +98,31 @@ vec4 paintAt(vec2 xz) {
   float fade = 1.0 - smoothstep(0.0, 0.06, max(o.x, o.y));
   return texture2D(uPaint, clamp(uv, 0.0, 1.0)) * fade;
 }
+`;
+
+/** Wiesengrün mit sanften Farbwechseln und Jahreszeiten – Boden und Grashalme teilen sich diese Farbe */
+export const MEADOW_LIB = /* glsl */ `
+vec3 meadowGreen(vec2 xz) {
+  vec4 nz1 = noise4(xz * 0.0031);
+  vec4 nz2 = noise4(xz * 0.021);
+  vec4 nz3 = noise4(xz * 0.13);
+  vec3 g = mix(RGB(40, 112, 64), RGB(76, 144, 64), smoothstep(0.3, 0.7, nz1.r));
+  g = mix(g, RGB(130, 170, 72), smoothstep(0.5, 0.85, nz2.g) * 0.35);
+  g = mix(g, RGB(44, 122, 92), smoothstep(0.55, 0.9, nz2.r) * 0.3);
+  g *= 0.9 + 0.16 * nz3.a;
+  // Jahreszeiten – Herbst: goldene Wiesen mit rostroten Flecken statt Oliv, ein paar grüne Inseln bleiben
+  vec3 au = mix(RGB(184, 140, 54), RGB(160, 88, 42), smoothstep(0.55, 0.85, nz2.b) * 0.75);
+  au = mix(au, RGB(214, 178, 84), smoothstep(0.55, 0.9, nz1.g) * 0.4);
+  g = mix(g, au * (0.92 + 0.14 * nz3.a), uAutumn * (0.45 + 0.3 * smoothstep(0.3, 0.75, nz2.g)));
+  g = mix(g, RGB(132, 196, 96), uSpring * 0.25);
+  return g;
+}
+`;
+
+/** Bodenfärbung (Albedo, linear) – gemeinsam für Tal und Gebirge */
+export const GROUND_LIB = /* glsl */ `
+${PAINT_LIB}
+${MEADOW_LIB}
 
 /** Blumen-Tupfer in Wiesen (nur in Kameranähe, weiter weg als farbiger Schimmer): Farbe rgb, Deckung a */
 vec4 meadowFlowers(vec2 xz, float density, float camDist) {
@@ -133,14 +158,8 @@ vec3 groundAlbedo(vec3 wp, vec3 n, out float rockOut) {
   float outside = smoothstep(6.0, 30.0, max(abs(xz.x), abs(xz.y)) - 62.0);
   float alpine = smoothstep(45.0, 115.0, hgt + (mid - 0.5) * 30.0) * outside;
 
-  // Gras: kräftiges, aber natürliches Grün mit sanften Farbwechseln
-  vec3 g = mix(RGB(40, 112, 64), RGB(76, 144, 64), smoothstep(0.3, 0.7, big));
-  g = mix(g, RGB(130, 170, 72), smoothstep(0.5, 0.85, mid) * 0.35);
-  g = mix(g, RGB(44, 122, 92), smoothstep(0.55, 0.9, nz2.r) * 0.3);
-  g *= 0.9 + 0.16 * fine;
-  // Jahreszeiten
-  g = mix(g, RGB(196, 160, 70), uAutumn * (0.4 + 0.35 * mid));
-  g = mix(g, RGB(132, 196, 96), uSpring * 0.25);
+  // Gras: kräftiges, aber natürliches Grün mit sanften Farbwechseln (dieselbe Farbe wie die Grashalme)
+  vec3 g = meadowGreen(xz);
   // Almwiesen in der Höhe
   g = mix(g, mix(RGB(150, 166, 92), RGB(176, 180, 110), fine), alpine * 0.75);
 

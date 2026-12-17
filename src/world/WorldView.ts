@@ -1,4 +1,5 @@
-// Die 3D-Welt: Renderer, Szene, Licht, Himmel, Wolken, Gelände, Gebirge, Kamera und Nachbearbeitung.
+// Die 3D-Welt: Renderer, Szene, Licht, Himmel, Wolken, Gelände, Gebirge, Wasser, Wald, Wiesen, Felsen,
+// Kamera und Nachbearbeitung.
 // Läuft in einer eigenen Bildschleife; im Spielmodus rückt sie auch die Spielzeit vor.
 import { PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Game } from '../core/game';
@@ -18,6 +19,10 @@ import { CameraController } from './camera/CameraController';
 import { PostFX } from './fx/PostFX';
 import { Water } from './water/Water';
 import { Waterfall } from './water/Waterfall';
+import { Boulders } from './terrain/Boulders';
+import { Forest } from './vegetation/Forest';
+import { Grass } from './vegetation/Grass';
+import { GroundDetails } from './vegetation/GroundDetails';
 
 export type ViewMode = 'play' | 'intro' | 'backdrop';
 
@@ -51,6 +56,10 @@ export interface ViewInfo {
   mode: ViewMode;
   hour: number;
   season: Season;
+  /** gezeigte Bäume und Felsen des Spielstands, Bodendetails (Blumen, Büsche, …) */
+  trees: number;
+  rocks: number;
+  details: number;
 }
 
 /** Spielzeit gilt als ruhig, wenn sie alle 250 ms fortgeschrieben wird */
@@ -78,6 +87,13 @@ export class WorldView {
   private clouds: Clouds | null = null;
   private water: Water | null = null;
   private falls: Waterfall[] = [];
+  private forest: Forest | null = null;
+  private grass: Grass | null = null;
+  private details: GroundDetails | null = null;
+  private boulders: Boulders | null = null;
+  /** Spielstand hat sich geändert: beim nächsten Bild nachziehen */
+  private dirty = { trees: false, rocks: false, details: false, paint: false };
+  private readonly unsubscribe: () => void;
   private post: PostFX | null = null;
   private raf = 0;
   private running = false;
@@ -123,6 +139,26 @@ export class WorldView {
       groundHeight: (x, z) => worldHeight(x, z, seed),
     });
     this.cam.attach(canvas);
+
+    this.unsubscribe = game.events.on((e) => {
+      switch (e.type) {
+        case 'treeAdded':
+        case 'treeRemoved':
+          this.dirty.trees = this.dirty.details = true;
+          break;
+        case 'treeChanged':
+          this.dirty.trees = true;
+          break;
+        case 'rockRemoved':
+          this.dirty.rocks = this.dirty.details = true;
+          break;
+        case 'buildingPlaced':
+        case 'buildingChanged':
+        case 'buildingRemoved':
+          this.dirty.paint = this.dirty.details = true;
+          break;
+      }
+    });
 
     this.buildQualityDependent();
     this.resize();
@@ -188,11 +224,15 @@ export class WorldView {
       mode: this.mode,
       hour: Math.round(this.clock.hourF * 100) / 100,
       season: this.env.season,
+      trees: this.forest?.treeCount ?? 0,
+      rocks: this.boulders?.rockCount ?? 0,
+      details: this.details?.instanceCount ?? 0,
     };
   }
 
   dispose(): void {
     this.stop();
+    this.unsubscribe();
     this.resizeObserver?.disconnect();
     this.cam.detach();
     this.disposeQualityDependent();
@@ -244,6 +284,12 @@ export class WorldView {
       }),
     ];
     this.scene.add(this.water.group, ...this.falls.map((f) => f.group));
+    // Wald (Spielstand und Hänge), Gras, Blumen und andere Bodendetails, Felsen
+    this.forest = new Forest(this.env, this.game, s);
+    this.grass = new Grass(this.env, map, this.paint, s);
+    this.details = new GroundDetails(this.env, this.game, this.paint, s);
+    this.boulders = new Boulders(this.env, this.game, s);
+    this.scene.add(this.forest.group, this.grass.mesh, this.details.group, this.boulders.group);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality);
   }
 
@@ -265,6 +311,19 @@ export class WorldView {
       this.scene.remove(f.group);
       f.dispose();
     }
+    for (const part of [this.forest, this.details, this.boulders]) {
+      if (!part) continue;
+      this.scene.remove(part.group);
+      part.dispose();
+    }
+    if (this.grass) {
+      this.scene.remove(this.grass.mesh);
+      this.grass.dispose();
+    }
+    this.forest = null;
+    this.grass = null;
+    this.details = null;
+    this.boulders = null;
     this.water = null;
     this.falls = [];
     this.post?.dispose();
@@ -272,6 +331,27 @@ export class WorldView {
     this.mountains = null;
     this.clouds = null;
     this.post = null;
+  }
+
+  /** Änderungen am Spielstand (Bäume, Felsen, Gebäude) in die Szene übernehmen */
+  private syncWorld(): void {
+    const d = this.dirty;
+    if (d.paint) {
+      this.paint.fromWorld(this.game.map, this.game.state);
+      d.paint = false;
+    }
+    if (d.trees) {
+      this.forest?.sync();
+      d.trees = false;
+    }
+    if (d.rocks) {
+      this.boulders?.sync();
+      d.rocks = false;
+    }
+    if (d.details) {
+      this.details?.syncTrees();
+      d.details = false;
+    }
   }
 
   private resize(): void {
@@ -306,6 +386,8 @@ export class WorldView {
     this.clock = this.clockFor(nowMs);
     const lockSeason = this.dev.season ?? (this.mode === 'intro' ? 0 : undefined);
     this.env.update(this.clock, dt, { lockSeason });
+    this.syncWorld();
+    this.forest?.update();
     if (this.mode === 'backdrop' && !this.cam.isFlying) {
       this.orbit += dt * 0.03;
       this.cam.rotateBy(dt * 0.03, 0);
