@@ -17,7 +17,8 @@ fotorealistisch, mit riesigen Bergen. Dazu eine ruhige Bauern-Story mit Intro un
 - Deployment auf Vercel.
 - Echtes 3D mit three.js – die Spielwelt ist kein HTML.
 - Grafik nach der „Ultra-Detailed Visual Art Direction“ (Manga/Anime-Fantasy, handgemalter Look, Berge, Wasserfälle,
-  Jahreszeiten, Licht, Mikrodetails, leicht erhöhte isometrisch anmutende Kamera mit Zoom).
+  Jahreszeiten, Licht, Mikrodetails, leicht erhöhte isometrisch anmutende Kamera mit Zoom) – Kamera ersetzt durch
+  Third-Person mit eigener Spielfigur (Abschnitt 15).
 - Landschaft: Berge. Story: chillige Farmer-Story mit Intro („wie man hergekommen ist“) und Schlüsselpunkten.
 - Master-Prompt: zuerst Welt, Dorf, Landwirtschaft, Einwohner, Ressourcen, Gebäude, Produktionsketten, Levelsystem,
   Upgrade-System, Speichern/Laden – spielbar, nicht nur Demo; Architektur für 1000 Level pro System und tausende Inhalte;
@@ -103,7 +104,8 @@ api/       Vercel-Funktionen (Mit Claude anmelden)
 - **Schloss auf dem Berg (Nachtrag 17.12.2026, vom Nutzer gewünscht):** Auf einem Felsgipfel im Gebirgsring über dem Tal
   thront ein altes Schloss: helle Mauern, spitze Turmdächer, Wehrgang, Torhaus mit Treppe den Fels hinauf, wehende Banner;
   nachts leuchten die Fenster warm. Vom Dorf aus gut sichtbar, mit Luftperspektive (leichter Dunst), bei Sonnenuntergang
-  im Gegenlicht. Vorerst reine Kulisse; später Story-Ort (Roadmap).
+  im Gegenlicht. Vorerst reine Kulisse; später Story-Ort (Roadmap). → Ersetzt durch das gigantische Schloss im
+  Weltzentrum (Abschnitt 15.6), das vom Dorf aus am Horizont zu sehen ist.
 
 ### 7.3 Gebäude und Upgrades
 - ~25 Gebäudetypen + ~12 Dekorationen (siehe Datenbank): Dorfhalle, Wohnhaus, Holzfäller, Förster, Steinbruch, Feld,
@@ -197,7 +199,8 @@ api/       Vercel-Funktionen (Mit Claude anmelden)
 - **Clan-Nachbarn in deiner Welt** (Nachtrag 17.12.2026): Bis zu 8 Mitglieder erscheinen als Nachbardörfer auf den
   Terrassen rund um dein Tal – echtes 3D aus ihrem letzten Schnappschuss (Ausschnitt um ihre Dorfhalle, in der Ferne
   einfachere Detailstufe), jeweils mit schwebendem Namensschild „{Spieler} · {Dorf} · Lv {n}“. Antippen: Besuchen,
-  Geschenk senden, Herz geben.
+  Geschenk senden, Herz geben. → Ersetzt durch die gemeinsame Welt (15.8): Clan-Mitglieder wohnen auf benachbarten
+  Grundstücken; Antippen eines Spielers oder seines Namensschilds bietet weiterhin Besuchen, Geschenk, Herz.
 - **Geschenke:** Ressourcen (keine Sternsplitter) mit kurzer Nachricht an ein Clan-Mitglied schicken. Der Empfänger nimmt
   sie beim nächsten Öffnen an („Mira hat dir 20 Brot geschenkt“). Tagesgrenze pro Absender: höchstens 10 Geschenke und
   ein Gesamtwert von 50 × Dorflevel Talern, damit es freundlich bleibt.
@@ -251,7 +254,7 @@ Kapitel sind Daten (Auslöser, Dialoge, Ziele, Belohnungen, Weltveränderungen);
 - **Figuren:** Anime-Proportionen, große ausdrucksstarke Augen, mehrschichtige Frisuren aus Strähnen, Kleidung mit
   Schichten/Accessoires, Lauf- und Arbeitsanimation; eine Zeichnung pro Figur (Performance).
 - **Mikrodetails:** Schmetterlinge, Vögel auf Dächern, Libellen, Glühwürmchen, Rauch, Blätter im Fluss, Schilder.
-- **Kamera:** erhöhte Perspektive, Drehen/Zoomen (Pinch), Zoom von Nahansicht bis Bergpanorama.
+- **Kamera:** Third-Person hinter der eigenen Figur, Bau-Modus mit erhöhter Übersicht (Abschnitt 15.3/15.4).
 - **Referenz-Look (Nachtrag):** Farben und Detaildichte wie in der Referenzskizze: Wasserfälle über moosige Felskanten mit
   Gischt und Wolkenbänken, Kirschbäume im Vordergrund, Blumenteppiche, leuchtende Dachfarben (rot, blau, orange). Die
   Dorfhalle wächst über die Optik-Stufen zu einer kleinen Burg mit blauen Turmdächern; der Marktplatz bekommt bunte
@@ -300,7 +303,7 @@ Kapitel sind Daten (Auslöser, Dialoge, Ziele, Belohnungen, Weltveränderungen);
 
 ## 12. Getroffene Entscheidungen (meine, korrigierbar)
 
-- Name „Wolkental“; Spieler ist Dorfvorsteher(in) ohne eigene Spielfigur.
+- Name „Wolkental“; Spieler ist Dorfvorsteher(in) mit eigener Spielfigur (Abschnitt 15, ersetzt „ohne Spielfigur“).
 - Zeitmodell 1 min = 1 Spielstunde, Jahreszeit = 7 Spieltage, globale Uhr; Produktion 24/7.
 - Gastmodus erlaubt; kein Echtgeld-Shop.
 - React für Menüs (Overlay über dem 3D-Canvas), Supabase für Konto/Speicher.
@@ -317,3 +320,142 @@ Rahmen „Handy zuerst“; Dateistruktur im Rahmen von Abschnitt 6.
 4. Gesellschaft: Familien, Beziehungen, Feste-Kalender, Kultur.
 5. Endgame: Meisterschaftsränge nach Level 1000 (unendlich, ohne Reset), legendäre Gebäude, Sammlungen.
 6. Inhalte massiv ausbauen (hunderte Pflanzen/Tiere/Rezepte/Deko) – über Daten.
+
+## 15. Nachtrag 17.12.2026: Third-Person, Detailgrad, gemeinsame Welt mit Schlossstadt
+
+Diese Abschnitte ersetzen, wo sie widersprechen, die Abschnitte 2 (Kamera), 7.2 (Schloss auf dem Berg, Nachbar-Terrassen),
+7.12 (Nachbardörfer auf Terrassen), 9 (Kamera) und 12 (Spieler ohne Spielfigur).
+
+### 15.1 Vom Nutzer festgelegt
+- „3D mit Herumlaufen, nicht von oben“: eine eigene Spielfigur in Third-Person-Sicht.
+- „Der Charakter soll kleiner sein als die Häuser“, „hereingehen können in alle Häuser“.
+- „Alles hochdetailliert … nicht einfach ein einfarbiges Haus mit einem Dach, sondern hochdetailliert wie bei GTA 6, aber
+  nur die Details, der Anime-Stil soll beibehalten bleiben.“ „Wichtig ist die Grafik: alles mit Farben und nur PERFEKTEN
+  Modellen, nicht halbfertigen.“
+- „So viele Mechaniken wie nur möglich, nimm Ideen von anderen Spielen.“
+- „Die Welt so groß, dass es mindestens 2,5 Jahre dauert, sie zu erkunden.“
+- „Das eigene Dorf aufbaubar, mit anderen Spielern auf der gleichen Welt im gleichen Server, NPCs und alles.“
+- „Es soll ein Zentrum haben mit einem gigantischen Schloss.“
+
+### 15.2 Detailgrad und Modell-Qualität (Qualitätsregel)
+- Ziel: Detaildichte eines modernen Open-World-Spiels in Anime-Stil. Keine Fläche ohne Gestaltung: Mauern aus einzelnen
+  Steinen mit Farbvarianz und Fugen, Putz mit Flecken und abgeplatzten Stellen, Holz mit Maserung, Astlöchern und Nägeln,
+  Dächer aus Einzelschindeln mit First, Ortgang, Moos und Regenrinne mit Fallrohr, Fenster mit Rahmen, Sprossen, Fensterbank,
+  Vorhängen und Licht dahinter, Türen mit Beschlägen, Klinke, Schwelle und Fußmatte, Schilder mit Symbolen, Kletterpflanzen,
+  Töpfe, Werkzeuge, Fässer, Kisten, Wäscheleinen, Brennholz, Laternen.
+- Oberflächen-Details zusätzlich im Shader (prozedurale Muster je Material: Holzmaserung, Mauerwerk, Putz, Schindeln,
+  Erde, Stoff) – dreidimensional projiziert, damit es keine Textur-Kacheln und keine großen Downloads braucht.
+- Detailstufen nach Entfernung (LOD 0–2 + Fern-Impostor), damit es auf dem Handy flüssig bleibt; Qualitätsstufen regeln
+  die Nah-Details.
+- **Qualitätsregel:** Ein Modell gilt erst als fertig, wenn es aus Figurenhöhe (Augenhöhe ≈ 1 u, Abstand 2–6 u) und aus
+  der Übersicht per Screenshot geprüft wurde: keine schwebenden oder durchdringenden Teile, keine Lücken, kein
+  Z-Fighting, keine leeren einfarbigen Flächen über 1 m², stimmige Farben nach Abschnitt 9, saubere Silhouette.
+  Automatisch prüfbar: Bodenkontakt (Unterkante ≈ 0), Mindestzahl an Detail-Elementen je Modell, Dreiecks-Budget je LOD.
+- Ehrliche Grenze: AAA-Niveau mit handgemachten Assets ist im Browser auf dem Handy nicht erreichbar; Maßstab ist die
+  höchste Detaildichte, die bei 60 fps (Desktop) bzw. 30 fps (Mittelklasse-Handy) läuft.
+
+### 15.3 Spielfigur, Maßstab, Kamera, Steuerung
+- Eigene Anime-Figur (gleiche Technik wie die Bewohner), Name = Spielername, Aussehen bei neuer Partie wählbar und später im
+  Kleiderschrank änderbar.
+- Maßstab: Figuren ≈ 1,1 u hoch (1 u ≈ 1,5 m); Türen 1,3–1,75 u; Wohnhaus-Traufe ≥ 2,3 u; Dorfhalle und Schloss
+  deutlich größer. Bewohner werden auf denselben Maßstab gebracht.
+- Bewegung: Gehen 2,4 u/s, Rennen 4,6 u/s, auf Wegen/Pflaster +15 %, Springen (kleine Kanten, Zäune nicht). Folgt dem
+  Gelände; nicht begehbar: tiefes Wasser (später Schwimmen), Klippen, Gebäudekörper, Felsen, Baumstämme. Die alte Brücke
+  erst nach der Reparatur. Bewohner weichen aus, blockieren aber nicht.
+- Kamera: Verfolgerkamera hinter der Figur, Blick auf Schulterhöhe; Abstand 2,5–18 u, Neigung −5°…70°, freies Drehen;
+  dreht sich beim Laufen sanft hinter die Figur, wenn 2 s nicht gedreht wurde; rückt näher, statt in Gelände oder Wände
+  einzudringen; Nahebene 0,1. Ganz herausgezoomt sieht man das Dorf mit dem Bergpanorama.
+- Desktop: WASD/Pfeile (relativ zur Kamera), Umschalt = rennen, Leertaste = springen, Maus ziehen = drehen, Rad = Zoom,
+  E = Aktion, Klick auf Objekt in Reichweite = Aktion, Klick auf Boden = dorthin laufen, B = Bau-Modus, M = Karte,
+  P = Fotomodus, Esc = zurück/Menü.
+- Handy: virtueller Joystick unter dem Daumen in der linken Bildschirmhälfte (weit ausgelenkt = rennen), Ziehen rechts =
+  drehen, Pinch = Zoom, runde Aktionstaste rechts unten mit Symbol und Text, Sprungtaste, Antippen wie Klick; Trefferflächen
+  ≥ 48 px, Safe-Area beachten.
+- Kontextaktion: Das nächstgelegene interaktive Ziel vor der Figur (Reichweite 1,6–2,4 u je Art) wird hervorgehoben und
+  beschriftet („Eintreten · Wohnhaus“, „Sprechen · Mira“, „Fällen“, „Abbauen“, „Ernten“, „Sammeln · Beeren“, „Angeln“ …).
+- Gespeichert werden Position, Blickrichtung, Ort (draußen oder Innenraum) und Aussehen; alte Spielstände starten auf dem
+  Dorfplatz.
+
+### 15.4 Bau-Modus
+Bauen bleibt ein Werkzeug: Bau-Modus öffnen → Kamera fährt in eine erhöhte Übersicht über dem eigenen Tal (Drehen/Zoomen
+wie bisher); Platzieren, Verschieben, Abreißen auf dem Raster wie bisher; Gebäude antippen = Gebäudekarte. Verlassen →
+Kamera fährt zurück hinter die Figur. Steht die Figur dort, wo gebaut wird, wird sie an den nächsten freien Platz
+geschoben. Gebaut wird nur im eigenen Dorftal.
+
+### 15.5 Innenräume
+- Betretbar ist jedes Gebäude mit Tür: Dorfhalle, Wohnhäuser, alle Betriebe (Holzfäller, Steinbruch-Hütte, Lager,
+  Windmühle, Bäckerei, Sägewerk, Hühnerstall, Förster, Küche, Markthalle, Kuhstall, Fischerhütte, Bibliothek, Schafstall,
+  Weberei, Teehaus, Ziegelei, Bergwerk-Stollen, Schmiede, Schreinerei) und in der Schlossstadt Schloss, Museum, Läden,
+  Gasthaus. Nicht betretbar: Felder, Wege, Zäune, Beete, Deko, Brunnen, Bienenstöcke, Dorfplatz.
+- Tür → Aktion „Eintreten“ → kurze warme Überblendung → Innenraum; Tür innen → draußen vor der Tür. Die Welt läuft weiter.
+- Innenräume entstehen prozedural und deterministisch aus Typ, Optik-Stufe und Gebäude-Id; Größe und Ausstattung wachsen mit
+  der Stufe (Holz → Stein → reich verziert), Stil passend zum Außenmodell, mindestens 25 Möbel und Details je Raum, gleiche
+  Qualitätsregel wie außen.
+- Licht innen: warmes Kamin- und Lampenlicht, durch die Fenster fällt das Tageslicht der aktuellen Uhrzeit.
+- Bewohner sind auch drinnen zu sehen (wer dort arbeitet, wohnt oder zu Besuch ist) und stehen, sitzen oder schlafen an
+  passenden Möbeln.
+- Interaktive Möbel: Bett (eigenes Haus) „Schlafen“, Truhe/Regal (Lager) „Lager“, Schwarzes Brett „Aufträge“,
+  Werkbank/Herd/Ofen „Herstellen“, Lesepult „Forschen“, Theke „Handeln“, Kleiderschrank „Umziehen“, Bewohner „Sprechen“.
+- Kamera innen: gleiche Steuerung, Abstand auf den Raum begrenzt; Wände zwischen Kamera und Figur werden ausgeblendet.
+- Das eigene Haus kann eingerichtet werden (Möbel stellen, drehen, einlagern).
+
+### 15.6 Gemeinsame Welt
+- Eine Welt für alle Spieler, aus einem festen Welt-Seed erzeugt: 8192 × 8192 u (≈ 12 × 12 km). Rennen von Rand zu Rand
+  dauert ≈ 30 Minuten.
+- **Zentrum: die Schlossstadt.** Auf einem gewaltigen Felsplateau in der Weltmitte steht ein gigantisches Schloss (Haupt-
+  turm ≈ 150 u hoch, Mauerringe, Türme mit blauen Spitzdächern, Brücken, Wasserfälle aus dem Fels, Gärten). Darunter eine
+  Stadt mit Gassen, Treppen, Plätzen, Markt, Museum, Gasthaus, Läden, Gilden-/Clanhalle, Hafen am See. Bewohnt von
+  NPCs mit Tagesablauf; Ort für Feste, Aufträge, Handel und Treffen. Von überall in der Welt am Horizont zu sehen.
+- **Siedlungsringe:** Um die Stadt liegen Grundstücke in Ringen. Jeder Spieler bekommt ein eigenes Dorftal (das bisherige
+  64×64-Raster), das er ausbaut. Clan-Mitglieder bekommen nach Möglichkeit benachbarte Grundstücke.
+- **Regionen:** Dahinter 144 Regionen in 12 Landschaften (Blumenwiesen, Mischwald, Seenplatte, Flusstäler, Küste und
+  Strände, Kirschblütenhügel, Hochmoor, Schneegebirge, Gletscher, Wolkeninseln, Höhlenwelt, alte Ruinen), jede mit
+  Wegschrein, Aussichtspunkt, Wahrzeichen, Sternsplittern, Schatztruhen, Rätsel-Ruine oder Höhle, eigenen Arten und
+  Wanderer-NPCs. Inhalte werden aus Vorlagen und dem Seed erzeugt (Namen, Orte), damit hunderte Regionen ohne Handarbeit
+  entstehen; Schlossstadt und erster Ring sind von Hand gestaltet.
+- Technik: Gelände, Wasser, Vegetation und Gebäude werden in Blöcken (256 u) gestreamt, mit Detailstufen nach Entfernung;
+  ferne Berge und das Schloss als vereinfachte Silhouetten. Alles Weltgeschehen (NPC-Tagesablauf, Wetter, Arten) folgt der
+  globalen Uhr und dem Seed und ist damit auf allen Geräten gleich, ohne Server-Simulation.
+
+### 15.7 Erkundung und Tempo (≥ 2,5 Jahre)
+- Regionen öffnen sich nacheinander durch Fortschritt: Dorf-Level, Story-Kapitel, Erkundungsrang und Werkzeuge
+  (Brücken reparieren, Pässe räumen, Fährmann, Gleitsegel, Kletterhaken, Laterne für Höhlen). Ziel-Tempo für aktive
+  Spieler (≈ 1 Stunde/Tag): im Schnitt eine neue Region pro Woche → 144 Regionen ≈ 2,8 Jahre; dazu Inhalte, die nur in
+  bestimmten Jahreszeiten, bei Nacht oder Wetter erscheinen.
+- Werkzeuge: Karte mit Nebel (entdeckte Gebiete), Wegschreine als Schnellreise, Aussichtspunkte decken die Karte auf,
+  Erkundungs-Fortschritt je Region (Prozent), Sammelbuch.
+- Kein Frust: gesperrte Gebiete sind sichtbar und zeigen, was zum Öffnen fehlt; nichts geht verloren.
+
+### 15.8 Mehrspieler auf derselben Welt
+- Mit Konto spielt man in der gemeinsamen Welt: andere Spieler sieht man live herumlaufen (Position, Laufrichtung,
+  Animation, Namensschild „{Spieler} · Lv {n}“), ihre Dörfer stehen auf ihren Grundstücken (letzter gespeicherter Stand).
+- Technik ohne eigenen Spielserver: Supabase Realtime (Presence + Broadcast) in Kanälen je Weltgebiet (1024 u); man
+  abonniert nur das eigene und die angrenzenden Gebiete; Position wird nur beim Bewegen gesendet (≈ 4 pro Sekunde) und
+  weich interpoliert. Grundstücke, Dorf-Schnappschüsse und Handel liegen in Postgres mit RLS.
+- NPCs, Tiere und Weltereignisse sind deterministisch (Seed + globale Uhr) und daher für alle gleich. Sammelstellen sind pro
+  Spieler (jeder hat seine eigenen), damit niemand anderen etwas wegnimmt.
+- Kommunikation: Emotes und vorgegebene Schnellsätze für alle (sicher für Fremde); freier Text nur im Clan.
+- Sichtbarkeit: Der Welt-Schnappschuss eines Dorfes (nur Sichtbares: Gebäude, Stufen, Bäume, Aussehen der Figuren,
+  Spieler- und Dorfname, Level) ist für alle angemeldeten Spieler lesbar; der vollständige Spielstand bleibt privat,
+  Pinnwand und freier Text bleiben Clan-intern. Keine E-Mail-Adressen in irgendeinem geteilten Datensatz.
+- Ohne Konto (Gast) oder offline: dieselbe Welt ohne andere Spieler, das Dorf auf einem lokalen Grundstück.
+- Ehrliche Grenze: Die Echtzeit-Kontingente von Supabase sind begrenzt; vor dem Live-Gang wird die erwartete Last mit dem
+  Nutzer besprochen (Kosten).
+
+### 15.9 Mechaniken (Ideen aus Stardew Valley, Animal Crossing, Zelda, Palia, Genshin, Dreamlight Valley)
+- **A – Figur und Dorf:** Laufen, Rennen, Springen; Kontextaktionen; Eintreten; Gespräche mit Porträt (Zeilen nach
+  Eigenschaften, Laune, Tageszeit, Wetter, Wunsch); Freundschaft 0–10 Herzen mit Herz-Belohnungen und Herz-Ereignissen;
+  Geschenke (Lieblingsdinge zählen dreifach, 1×/Tag je Bewohner); Wünsche im Gespräch abgeben; Bäume fällen, Felsen
+  abbauen, Felder pflanzen/gießen/ernten von Hand; Sammelstellen (Beeren, Kräuter, Pilze, Blumen, Muscheln, Kiesel)
+  wachsen täglich nach; Hinsetzen; Schlafen (Bonus „Ausgeruht“, die Uhr läuft weiter); Winken und Emotes; Fotomodus.
+- **B – Handwerk und Leben:** Angeln mit Zug-Minispiel (Fische nach Ort, Jahreszeit, Tageszeit, Wetter); Insektennetz;
+  Graben nach Schätzen und Fossilien; Bäume schütteln; Tierpflege (streicheln, füttern, Eier/Milch/Wolle); Haustier, das
+  folgt; Kochen mit Boni; Werkzeug-Stufen (Axt, Spitzhacke, Angel, Netz, Gießkanne, Schaufel); Haus einrichten;
+  Kleiderschrank und Kleidung; Instrument spielen.
+- **C – Welt und Erkundung:** Wegschreine und Schnellreise, Karte mit Nebel, Aussichtspunkte, Schatztruhen, Rätsel-Ruinen,
+  Höhlen mit Ebenen, Schwimmen, Gleitsegel, Reittier, Boote und Fähren, Museum in der Schlossstadt (Fische, Insekten,
+  Fossilien, Fundstücke spenden), Feste in der Stadt nach Jahreszeit, Aufträge von Stadt-NPCs, Bücher mit Geschichten.
+- **D – Miteinander:** Live-Anwesenheit, Emotes, Schnellsätze, Dörfer besuchen, Koop-Bonus beim gemeinsamen Sammeln,
+  Handel zwischen Spielern, Marktstände in der Stadt, Clan-Projekte (gemeinsames Bauwerk), gemeinsame Feste.
+- Alle Mechaniken sind datengetrieben erweiterbar und folgen den Grundsätzen aus Abschnitt 3: kein Pay-to-Win, keine
+  Strafen, kein Verlust.

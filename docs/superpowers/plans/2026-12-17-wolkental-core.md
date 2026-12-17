@@ -37,7 +37,17 @@ mit eigenen Anime-Shadern; React-Overlay (`src/app`) für Menüs; Supabase für 
 6. Clan-Daten: Nicht-Mitglieder dürfen fremde Dorf-Schnappschüsse und die Pinnwand nicht lesen; zweiter Clan, voller Clan (30), geschlossener Clan ohne Code → abgelehnt → Tests (PGlite + RLS) in Task 21.
 7. Mit Claude anmelden: falscher/fehlender state, falsches iss/aud/nonce, abgelaufenes ID-Token, manipuliertes Cookie, bestehendes E-Mail-Konto ohne `email_verified` → keine Sitzung, deutsche Fehlermeldung → Tests in Task 20.
 8. Geschenke/Spenden: Geschenk an Nicht-Mitglied, 11. Geschenk am Tag, Wert über Tagesgrenze, doppeltes Annehmen auf zwei Geräten, Spende an eigene Anfrage → abgelehnt bzw. nur einmal gutgeschrieben → Tests in Task 22.
+9. Figur steckt fest (in einem Gebäude nach Bauen/Laden, an Kanten, auf der Brücke ohne Reparatur) → wird an den nächsten freien Platz geschoben → Test in Task 27.
+10. Kamera hinter einer Wand, unter dem Gelände oder in Innenräumen in der Wand → rückt näher bzw. Wand wird ausgeblendet → Tests in Task 27/29.
+11. Innenraum verlassen, dessen Gebäude inzwischen versetzt, abgerissen oder aufgewertet wurde (auch durch Offline-Nachsimulation) → Figur landet vor der aktuellen Tür bzw. auf dem Platz → Test in Task 29.
+12. Lange Läufe durch die große Welt: Speicher bleibt begrenzt, keine Nahtstellen zwischen Blöcken → Test in Task 33.
+13. Viele Spieler in einem Gebiet, Positions-Flut, fremde/ungültige Presence-Daten → gedrosselt und verworfen, kein Absturz → Test in Task 36.
 (Zusätzlich: Tab im Hintergrund → beim Zurückkehren Aufholen wie offline (Task 8); WebGL-Kontextverlust → Meldung + Neuaufbau (Task 24).)
+
+## Ausführungsreihenfolge (Nachtrag 17.12.2026)
+
+Erledigt: 1–12, 3b. Weiter in dieser Reihenfolge: 13 → 26 → 27 → 28 → 29 → 30 → 14 → 15 → 16 → 17 → 18 → 31 → 32 → 33 → 34 → 35 → 19 → 20 → 21 → 36 → 22 → 37 → 23 → 24 → 25.
+Anpassungen bestehender Aufgaben durch Spec 15: Task 15 = Auswahl/Platzieren im Bau-Modus plus Antippen-zum-Laufen/Antippen-zum-Handeln; Task 16 = HUD für Third-Person (Joystick und Aktionstaste aus Task 27 übernehmen); Task 18 = Intro endet mit der Figur im Dorf, `DialogueOverlay` wird in Task 31 wiederverwendet; Task 21 = Besuchen heißt in der gemeinsamen Welt Hinreisen (Schnellreise zum Grundstück); Task 22 = Nachbarn auf Terrassen entfallen (ersetzt durch Task 36), Geschenke und Spenden bleiben; Task 24 = zusätzlich Streaming-Budgets und Handy-Leistung der großen Welt.
 
 ---
 
@@ -230,23 +240,122 @@ Werte: Lager-Kapazität `150 + 50·Dorfhalle + Σ 200·L^0.85 (Lagerhaus) + Fors
 
 - Prüfung: Debug-Szene `?dev=buildings` zeigt alle Typen in Stufe 1, 10, 50; Screenshot. Commit.
 
-### Task 13: Einwohner, Tiere, Naturbuch-Wesen
+### Task 13: Einwohner mit Tagesablauf, Wege, alte Brücke
 
-**Files:** Create `src/world/characters/CharacterFactory.ts`, `VillagerLayer.ts`, `pathfinding.ts`, `src/world/animals/AnimalFactory.ts`, `AnimalLayer.ts`, `src/world/fauna/Fauna.ts`, `src/world/portraits/PortraitRenderer.ts`; Test `tests/core/pathfinding.test.ts`
+**Files:** Create `src/world/characters/CharacterFactory.ts`, `VillagerLayer.ts`, `pathfinding.ts`, `routine.ts`, `src/world/terrain/Bridge.ts`; Modify `src/world/materials/toon.ts` (`flat`, `studio`), `src/world/WorldView.ts`, `tests/e2e/smoke.mjs`; Tests `tests/core/pathfinding.test.ts`, `tests/world/{characters,villagers,villagerLayer,bridge}.test.ts`
 
-**Interfaces:** `Appearance { skin; hair; hairStyle: 0..5; eyes; outfit: 0..4; top; bottom; accessory: 0..4; height }`; `buildCharacter(appearance): THREE.SkinnedMesh` (Knochen: root, hips, spine, head, armL, armR, legL, legR; große Anime-Augen mit Glanzpunkten, Strähnen-Frisuren mit Glanzband); `findPath(passable: (i,j)=>number, from, to): [i,j][]` (A*, Wege billiger); `VillagerLayer.update(dt, clock)` (Tagesablauf: 6–17 Arbeit, 17–21 Platz/Teehaus, 21–6 Zuhause); Tiere je Stall; `Fauna` spawnt Arten nach Bedingungen, `pick(screenX, screenY): string | null` (40 px Toleranz); `renderPortrait(appearance, mood): string` (dataURL).
+**Interfaces:** `Appearance { skin; hair; hairStyle: 0..5; eyes; outfit: 0..4; top; bottom; accessory: 0..4; height }`; `buildCharacter(appearance, { lod, expression, material }): THREE.SkinnedMesh` (Knochen: root, hips, spine, head, armL, armR, legL, legR …); `findPath(cost: Float32Array, from: [i,j], to: [i,j], opts?): [i,j][]` (A*, 8 Richtungen, Wege billiger, `[]` bei unerreichbar); `phaseAt(hour, offset)`, `goalFor(v, state, phase, day)`, `buildCostGrid(map, state)`; `class VillagerLayer(env, game, locator: { doorOf; placementOf }, quality)` mit `sync()`, `markDirty()`, `update(dt, clock, camera?)`, `pick(ray)`, `positionOf(id)`, `activityOf(id)`; `class Bridge(env, map, quality)` mit `sync(repaired: boolean)`.
 
-- [ ] Test: `findPath` findet Weg um Wasser, bevorzugt Wege, gibt [] bei unerreichbar. Run → FAIL → Implementieren → PASS. Screenshot nah an Figuren. Commit.
+- [x] Tests: Pfadfindung, Figuren, Tagesablauf/Kosten-Raster, Einwohner-Ebene, Brücke (alle grün, Commit 985ef5c).
+- [ ] `WorldView` bindet `VillagerLayer` und `Bridge` ein: `markDirty()` bei Gebäude-/Baum-/Fels-Ereignissen, `bridge.sync(flags.bridge > 0)` bei `story`/Start. e2e-Fall `?hour=18`: `view.info().villagers >= 3`, keine Konsolenfehler. Screenshot nah an den Figuren. Commit.
 
-**Nachtrag Task 13 (17.12.2026, vom Nutzer gewünscht – natürliches Dorfzentrum und Schloss, Spec 7.2/7.3):**
-Dorfplatz `plaza` (3×3, einzigartig, begehbar, Stufen) in `src/data/buildings.ts`; neue Partie legt ihn in die Mitte der
-Start-Lichtung, Dorfhalle und Häuser drumherum mit Türen zum Platz (`src/core/newgame.ts`); reine Logik für Platzmitte und
-Trampelpfade (`src/core/village.ts`); Migration für alte Spielstände (`src/core/save.ts`); Modell mit Pflaster, Dorflinde,
-Rundbank, Brunnen und Stufen-Schmuck (`BuildingFactory.ts`); organischer Pflasterrand und Trampelpfade in `GroundPaint.ts`;
-Bewohner treffen sich bevorzugt dort und laufen über Platz und Pfade (`routine.ts`). Schloss auf einem Felsgipfel des
-Gebirgsrings (`src/world/scenery/Castle.ts`), in `WorldView` eingebunden. Tests: Platz in der Mitte mit Türen zum Platz,
-Migration, Platz nicht überbaubar, Platz und Pfade begehbar und billig, Pfade verbinden Häuser mit dem Platz; Schloss steht
-auf dem Gipfel, liegt im Blickfeld der Startkamera und ist deterministisch.
+(Tiere, Naturbuch-Wesen und Porträts → Task 30.)
+
+### Task 26: Dorfplatz als natürliches Zentrum + gigantisches Schloss als Wahrzeichen
+
+**Files:** Modify `src/data/buildings.ts` (`plaza`: 3×3, einzigartig, begehbar, nicht abreißbar), `src/core/newgame.ts`, `src/core/save.ts` (Migration), `src/world/buildings/BuildingFactory.ts` (Platz-Modell), `src/world/terrain/GroundPaint.ts` (organischer Pflasterrand, Trampelpfade), `src/world/characters/routine.ts`, `src/world/WorldView.ts`; Create `src/core/village.ts`, `src/world/scenery/Castle.ts`; Tests `tests/core/village.test.ts`, `tests/world/castle.test.ts`
+
+**Interfaces:** `plazaCenter(state): { i; j } | null`; `trailTiles(state, map): Set<number>` (Kachel-Index i+j·64 der Trampelpfade von Türen zum Platz); `buildCastleGeometry(seed, lod: 0|1|2): { main: BufferGeometry; glow: BufferGeometry; height: number; details: number }`; `class Castle(env, quality)` mit `.group`, `.update(dt, clock)` (Banner, Fenster nachts).
+
+- [ ] Tests (Platz): neue Partie setzt den Platz in die Mitte der Start-Lichtung, Dorfhalle und Häuser stehen am Platz mit Tür zum Platz; Migration fügt ihn alten Ständen vor der Dorfhalle hinzu; Platz nicht überbaubar, aber begehbar und billig (`buildCostGrid` ≤ 0.4); Trampelpfade verbinden jede Tür mit dem Platz. Run → FAIL → Implementieren → PASS.
+- [ ] Tests (Schloss): Hauptturm ≥ 140 u, Unterkante ≈ 0, `details >= 400` (LOD 0), Dreiecke LOD 0 ≤ 350 000, LOD 2 ≤ 20 000, deterministisch. Das Schloss steht vorerst als Wahrzeichen am Horizont in Richtung Weltmitte (vom Startblick aus sichtbar, mit Luftperspektive), in Task 34 wird es an seinen Ort in der Schlossstadt versetzt.
+- [ ] Qualitätsregel (Spec 15.2): Nah- und Fernscreenshots von Platz und Schloss geprüft. Commit.
+
+### Task 27: Spielfigur, Third-Person-Kamera, Steuerung
+
+**Files:** Create `src/core/player.ts`, `src/world/player/collision.ts`, `src/world/player/PlayerController.ts`, `src/world/camera/FollowCamera.ts`, `src/world/input/InputState.ts`, `src/world/interact/Interactions.ts`, `src/app/hud/TouchControls.tsx`, `src/app/hud/ActionPrompt.tsx`; Modify `src/core/types.ts` (`GameState.player`), `src/core/newgame.ts`, `src/core/save.ts` (Migration), `src/world/characters/CharacterFactory.ts` (`CHARACTER_SCALE`), `src/world/characters/VillagerLayer.ts`, `src/world/WorldView.ts`, `src/app/App.tsx`; Tests `tests/core/player.test.ts`, `tests/world/collision.test.ts`, `tests/world/followCamera.test.ts`, `tests/world/interactions.test.ts`
+
+**Interfaces:** `CHARACTER_SCALE = 0.75` (Figur ≈ 1,1 u); `PlayerState { x; z; heading; place: { building: number } | null; appearance: Appearance }`; `interface GroundQuery { heightAt(x, z): number; blocked(x, z, r): boolean }`; `moveWithCollision(ground, pos: {x,z}, delta: {x,z}, radius): {x,z}` (gleitet an Hindernissen entlang); `freeSpotNear(ground, pos, radius): {x,z}`; `InputState { move: {x,y}; run; jump; look: {x,y}; zoom; action; build }`; `class PlayerController { update(dt, input, cameraYaw); position; heading; moveTo(x, z) }` (Gehen 2,4, Rennen 4,6, Wege ×1,15, Sprung); `class FollowCamera { mode: 'follow' | 'build'; update(dt, target: Vector3, input, solid: (from, to) => number) }`; `Interaction { kind: 'door' | 'villager' | 'tree' | 'rock' | 'field' | 'water' | 'species' | 'seat' | 'bed' | 'object'; id: number | string; label: string; pos: Vector3; reach: number }`; `findInteraction(candidates, player: {x,z,heading}): Interaction | null`.
+
+- [ ] Tests (Kollision): kein Betreten von Wasser, Klippen, Gebäuden, Felsen; Gleiten an Wänden; Höhe folgt dem Gelände; Brücke nur mit Flag; `freeSpotNear` schiebt eine eingebaute Figur heraus. Run → FAIL → Implementieren → PASS.
+- [ ] Tests (Spieler): neue Partie startet auf dem Dorfplatz vor der Dorfhalle; Migration ergänzt `player`; Speichern/Laden erhält Position und Ort.
+- [ ] Tests (Kamera): rückt vor eine Wand zwischen Figur und Wunschposition, nie unter das Gelände, Build-Modus hebt die Kamera in die Übersicht und zurück.
+- [ ] Tests (Interaktion): nächstes Ziel vor der Figur gewinnt; nichts außerhalb der Reichweite; Beschriftung „Eintreten · Wohnhaus“.
+- [ ] e2e: Taste W bewegt die Figur; Touch-Joystick bewegt die Figur (Handy-Viewport); Screenshots Third-Person Tag/Abend, Handy. Commit.
+
+### Task 28: Detail-Offensive für Gebäude und Oberflächen
+
+**Files:** Modify `src/world/buildings/kit.ts` (Material-Kennung je Teil), `src/world/buildings/BuildingFactory.ts`, `src/world/materials/toon.ts` (prozedurale Oberflächenmuster); Test `tests/world/buildingDetail.test.ts`
+
+**Interfaces:** `MAT = { plain: 0, wood: 1, stone: 2, plaster: 3, shingle: 4, brick: 5, cloth: 6, metal: 7, thatch: 8, glass: 9 }`; `Kit.box/cylinder/prism(..., { mat })` → Vertex-Attribut `aMat`; Toon-Option `patterns: true` (triplanare Muster je `aMat`, Stärke nach Qualitätsstufe); `BuildingModel.details: number` (Zahl der Detail-Elemente).
+
+- [ ] Test: für jeden Gebäudetyp in Stufe 0, 4, 8: jedes Vertex hat `aMat`, `details` ≥ 60 (Stufe 0) bzw. ≥ 140 (Stufe 8) für Gebäude mit Tür, Unterkante ≈ 0, Dreiecks-Budget je LOD. Run → FAIL → Implementieren → PASS.
+- [ ] Detail-Liste aus Spec 15.2 je Gebäude umsetzen (Rinnen, Fallrohre, Sprossen, Vorhänge, Beschläge, Schilder mit Symbolen, Kletterpflanzen, Hof-Requisiten).
+- [ ] Qualitätsregel: Augenhöhe-Screenshots aller Typen (`?dev=buildings&eye=1`) geprüft, Mängel behoben. Commit.
+
+### Task 29: Innenräume für alle Gebäude mit Tür
+
+**Files:** Create `src/data/interiors.ts`, `src/world/interiors/InteriorFactory.ts`, `src/world/interiors/InteriorScene.ts`; Modify `src/world/WorldView.ts`, `src/world/player/PlayerController.ts`, `src/world/characters/VillagerLayer.ts`, `src/world/characters/routine.ts`; Test `tests/world/interiors.test.ts`
+
+**Interfaces:** `INTERIORS: Record<string, { room: RoomKind; furniture: string[] }>`; `isEnterable(type): boolean`; `buildInterior(type, tier, id): InteriorModel { geometry; glow; size: { w; d; h }; door: Vector3; spots: { kind: 'bed' | 'seat' | 'work' | 'stand' | 'counter' | 'board' | 'chest' | 'lectern' | 'wardrobe'; pos: Vector3; rot: number }[]; colliders: { x; z; w; d }[]; lights: Vector3[]; details: number }`; `class InteriorScene { enter(buildingId); exit(); ground: GroundQuery; update(dt, clock) }`.
+
+- [ ] Test: jeder betretbare Typ hat einen Innenraum mit `details >= 25`, Tür innen erreichbar, alle Spots von der Tür aus erreichbar, Größe wächst mit der Stufe, deterministisch; nicht betretbare Typen → `isEnterable` false. Verlassen eines inzwischen versetzten/abgerissenen Gebäudes landet vor der aktuellen Tür bzw. auf dem Platz. Run → FAIL → Implementieren → PASS.
+- [ ] e2e: Haus betreten (Aktion an der Tür), Screenshot innen, verlassen. Qualitätsregel für jeden Raumtyp. Commit.
+
+### Task 30: Tiere, Naturbuch-Wesen, Porträts
+
+**Files:** Create `src/world/animals/AnimalFactory.ts`, `src/world/animals/creatureMaterial.ts`, `src/world/animals/AnimalLayer.ts`, `src/world/fauna/Fauna.ts`, `src/world/portraits/PortraitRenderer.ts`; Modify `src/world/buildings/BuildingFactory.ts` (`animalYard`), `src/world/WorldView.ts`; Tests `tests/world/animals.test.ts` (liegt bereits rot vor), `tests/world/fauna.test.ts`
+
+**Interfaces:** `PART { body 0, head 1, legFL 2, legFR 3, legBL 4, legBR 5, wingL 6, wingR 7, tail 8 }`, `SLOT { fixed 0, main 1, accent 2, glow 3 }`, `CREATURE_KINDS`, `buildCreatureGeometry(kind, lod)`, `creatureKindFor(speciesId)`, `animalYard(type, tier): { kind; count; x0; x1; z0; z1 } | null`; `Fauna.nearby(pos, radius): { speciesId; pos }[]` (für die Aktion „Beobachten“); `renderPortrait(appearance, mood): string` (dataURL).
+
+- [ ] Tests rot → grün; Fauna: Arten erscheinen nur nach Jahreszeit/Uhrzeit/Habitat, deterministisch je Ort und Stunde. Nah-Screenshots (Qualitätsregel). Commit.
+
+### Task 31: Mechaniken A – Gespräche, Freundschaft, Geschenke, Sammeln von Hand
+
+**Files:** Create `src/core/social.ts`, `src/core/forage.ts`, `src/data/dialogue.ts`, `src/data/gifts.ts`, `src/world/player/PlayerAnimations.ts`, `src/world/forage/ForageLayer.ts`, `src/world/fx/PhotoMode.ts`; Modify `src/core/actions.ts` (`talkTo`, `giveGift`, `forage`, `sleep`, `wave`), `src/world/interact/Interactions.ts`, `src/app/hud/DialogueOverlay.tsx`; Tests `tests/core/social.test.ts`, `tests/core/forage.test.ts`
+
+**Interfaces:** `hearts(friendship): number` (100 Punkte je Herz, max. 10); `talkTo(villagerId)` (+10, 1×/Tag); `giveGift(villagerId, resource)` (Liebling ×3, 1×/Tag); Herz-Belohnungen bei 2/4/6/8/10; `forageNodes(seed, day, season, area): { id; kind; x; z }[]` (deterministisch, wächst täglich nach); `sleep()` → Bonus „Ausgeruht“ (+10 % XP für 180 Spielminuten, 1×/Tag); `dialogueLine(villager, ctx): string`.
+
+- [ ] Tests: Plaudern/Geschenk nur 1×/Tag, Lieblingsgeschenk ×3, Herzen/Belohnungen, Sammelstellen deterministisch, nicht auf Wasser/Gebäuden, nach Jahreszeit, nachwachsend; Schlafen gibt Bonus ohne Zeitsprung. Run → FAIL → Implementieren → PASS.
+- [ ] Welt: Animationen (Fällen, Abbauen, Ernten, Pflücken, Sitzen, Schlafen, Winken), Fotomodus. e2e: Baum fällen per Aktion erhöht Holz. Commit.
+
+### Task 32: Mechaniken B – Angeln, Netz, Graben, Tierpflege, Haustier, Kochen, Werkzeuge, Einrichten, Kleidung
+
+**Files:** Create `src/core/fishing.ts`, `src/core/tools.ts`, `src/core/cooking.ts`, `src/core/housing.ts`, `src/data/furniture.ts`, `src/data/outfits.ts`, `src/data/catches.ts`, `src/world/player/Pet.ts`, `src/app/hud/FishingOverlay.tsx`, `src/app/panels/HousingPanel.tsx`; Tests `tests/core/{fishing,tools,cooking,housing}.test.ts`
+
+**Interfaces:** `FishingState` (Zustandsautomat: cast → wait → bite → reel → caught | escaped; 3 Treffer = Fang, 2 Fehler = entkommen, nie Verlust); `catchTable(place, season, hour, weather): { id; weight }[]`; `toolTier(tool)`, Wirkung je Stufe; `cook(recipe)` → Bonus; `placeFurniture(houseId, item, x, z, rot): ActionResult`.
+
+- [ ] Tests für Zustandsautomat, Fangtabellen, Werkzeugwirkung, Koch-Bonus, Möbel-Platzierung (Kollision, Tür frei). Run → FAIL → Implementieren → PASS. Screenshots. Commit.
+
+### Task 33: Große gemeinsame Welt – Generator und Streaming
+
+**Files:** Create `src/core/worldmap/WorldGen.ts`, `src/core/worldmap/regions.ts`, `src/core/worldmap/plots.ts`, `src/world/streaming/ChunkManager.ts`, `TerrainChunk.ts`, `VegetationChunk.ts`, `WaterChunk.ts`; Modify `src/world/WorldView.ts` (globale Weltkoordinaten, Dorf am Grundstück), `src/world/player/collision.ts`; Tests `tests/core/worldmap.test.ts`, `tests/world/chunks.test.ts`
+
+**Interfaces:** `WORLD_SIZE = 8192`, `CHUNK = 256`, `WORLD_SEED`; `worldHeightAt(x, z): number`; `biomeAt(x, z): BiomeId`; `REGIONS: Region[]` (144, 12 Biome, Freischalt-Bedingung); `plotOrigin(plotIndex): { x; z }` (Ringe um die Mitte); `class ChunkManager { update(cameraPos); loaded: number }` (Ladeschranke je Frame, Freigabe außerhalb des Radius).
+
+- [ ] Tests: deterministische Höhen, Grundstücke flach und bebaubar, Schlossplateau in der Mitte, jede Region über die Freischalt-Reihenfolge erreichbar, Nahtstellen zwischen Blöcken identisch, Speicher bleibt bei langen Läufen begrenzt. Run → FAIL → Implementieren → PASS. Screenshots Fernsicht. Commit.
+
+### Task 34: Schlossstadt im Zentrum
+
+**Files:** Create `src/world/city/CityLayout.ts`, `src/world/city/CityLayer.ts`, `src/data/cityNpcs.ts`; Modify `src/world/scenery/Castle.ts` (an seinen Ort, Innenräume Thronsaal/Museum/Gasthaus/Läden über Task 29), `src/world/characters/routine.ts` (Stadt-Ziele); Tests `tests/world/city.test.ts`
+
+**Interfaces:** `cityLayout(seed): { streets; lots; buildings; plazas; npcHomes }`; Stadt-NPCs nutzen `VillagerLayer`-Technik mit eigenem Kosten-Raster.
+
+- [ ] Tests: Layout deterministisch, Straßen zusammenhängend, alle Türen erreichbar, NPC-Wege gültig. Qualitätsregel (Anflug, Gassen, Plätze, Schloss nah). Commit.
+
+### Task 35: Erkundung, Fortbewegung und Tempo
+
+**Files:** Create `src/core/exploration.ts`, `src/world/exploration/Markers.ts`, `src/app/panels/MapPanel.tsx`; Modify `src/world/player/PlayerController.ts` (Schwimmen, Gleitsegel, Reittier, Boot); Tests `tests/core/exploration.test.ts`, `tests/core/pacing.test.ts`
+
+**Interfaces:** `discover(kind, id)`, `regionProgress(regionId): number`, `canFastTravel(shrineId)`, `regionUnlocked(state, regionId)`; Modus `PlayerController.mode: 'walk' | 'swim' | 'glide' | 'ride' | 'boat'`.
+
+- [ ] Tests: Schnellreise nur zu entdeckten Wegschreinen; Tempo-Simulation eines aktiven Spielers (1 h/Tag) braucht für alle Regionen ≥ 130 Wochen und wartet nie länger als 3 Wochen ohne neue Region. Run → FAIL → Implementieren → PASS. Commit.
+
+### Task 36: Mehrspieler auf derselben Welt
+
+**Files:** Create `supabase/migrations/004_world.sql`, `src/services/plots.ts`, `src/services/worldPresence.ts`, `src/world/players/RemotePlayers.ts`, `src/world/players/RemoteVillages.ts`, `src/data/phrases.ts`; Tests `tests/services/plots.test.ts` (PGlite + RLS), `tests/services/presence.test.ts`
+
+**Interfaces:** `claimPlot(userId, clanId?): plotIndex`; `worldSnapshot(state)` (nur Sichtbares, keine E-Mail); `class WorldPresence { join(area); send(pos) (≤ 4/s, nur bei Bewegung); onPeers(cb) }`; Gebiets-Kanäle 1024 u mit Hysterese; Schnellsätze nur aus `PHRASES`.
+
+- [ ] Tests: Grundstücke eindeutig, Clan-Nachbarschaft, RLS (Welt-Schnappschuss für alle Angemeldeten lesbar, Spielstand nicht), Drosselung, Gebietswechsel, ungültige Presence-Daten (zu lange Namen, Koordinaten außerhalb) werden verworfen. Run → FAIL → Implementieren → PASS. Kosten-/Last-Abschätzung für den Nutzer im Ledger. Commit.
+
+### Task 37: Miteinander – Handel, Marktstände, Feste, Clan-Projekte
+
+**Files:** Create `supabase/migrations/005_trade.sql`, `src/services/trade.ts`, `src/core/festivals.ts`, `src/core/clanProjects.ts`; Tests `tests/services/trade.test.ts`, `tests/core/festivals.test.ts`
+
+**Interfaces:** Handel per RPC mit Zeilensperre (atomar, keine Verdopplung); `festivalAt(clock): Festival | null` (deterministischer Kalender, alle sehen dasselbe Fest); Clan-Projekt: gemeinsames Bauwerk mit Beiträgen.
+
+- [ ] Tests: Handel atomar und nur einmal gutgeschrieben, Fest-Kalender deterministisch, Projektbeiträge begrenzt. Run → FAIL → Implementieren → PASS. Commit.
 
 ### Task 14: Wetter und Effekte
 
