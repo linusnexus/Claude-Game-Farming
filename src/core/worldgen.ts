@@ -1,4 +1,5 @@
-// Weltgenerierung: Höhenfunktion (Tal → Vorberge → Gebirge), Fluss, See, Kachelarten, Startbäume und Felsen.
+// Weltgenerierung: Höhenfunktion (Tal → Vorberge → Gebirge, Südkante ins Wolkenmeer, Nachbar-Terrassen),
+// Fluss, See, Kachelarten, Startbäume und Felsen.
 import { REGIONS, regionAt } from '../data/regions';
 import { clamp, createNoise2D, fbm, hash2, lerp, ridged, smoothstep } from './rng';
 
@@ -8,6 +9,39 @@ export const HALF = GRID / 2;
 export const WATER_LEVEL = 0;
 /** Höhe des Wasserfall-Plateaus (Wasserspiegel oben) */
 export const PLATEAU_LEVEL = 21.5;
+/** Plateaukante im Süden (Welt-z hinter Kachelreihe 63) */
+export const SOUTH_EDGE_Z = 66;
+/** Meeresspiegel tief unter dem Plateau */
+export const SEA_LEVEL = -70;
+/** Höhe des Wolkenmeers unter der Südkante */
+export const CLOUD_LEVEL = -28;
+const ABYSS_FLOOR = -92;
+const TERRACE_BLEND = 16;
+
+export interface NeighborSite {
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+}
+
+/** Flache Terrassen in den Hügeln rund ums Tal – dort erscheinen die Dörfer der Clan-Mitglieder. */
+export const NEIGHBOR_SITES: readonly NeighborSite[] = [
+  { x: -118, z: -6, radius: 22, height: 20 },
+  { x: 120, z: -12, radius: 22, height: 21 },
+  { x: -114, z: 50, radius: 22, height: 16 },
+  { x: 116, z: 46, radius: 22, height: 17 },
+  { x: -96, z: -104, radius: 22, height: 28 },
+  { x: 98, z: -106, radius: 22, height: 29 },
+  { x: -176, z: -40, radius: 22, height: 34 },
+  { x: 178, z: -34, radius: 22, height: 35 },
+];
+
+/** z der Südkante; an den Seiten weicht sie zurück, damit die Hügel weiterlaufen */
+export function rimZ(x: number): number {
+  const ax = Math.abs(x);
+  return SOUTH_EDGE_Z + (ax > 80 ? (ax - 80) * 0.9 : 0);
+}
 
 export const TileKind = { Grass: 0, Water: 1, Sand: 2, Rock: 3, Cliff: 4 } as const;
 export type TileKind = (typeof TileKind)[keyof typeof TileKind];
@@ -33,6 +67,8 @@ export interface WorldMap {
   lake: { x: number; z: number; rx: number; rz: number };
   bridge: { i: number; j: number; len: number; dir: 'x' | 'z' };
   waterfall: { x: number; topZ: number; bottomZ: number; top: number; bottom: number; width: number };
+  /** Überlauf des Bergsees über die Südkante ins Wolkenmeer */
+  southFall: { x: number; z: number; top: number; bottom: number; width: number };
   /** Mittelpunkt der Start-Lichtung (Kachel) */
   start: { i: number; j: number };
 }
@@ -68,6 +104,11 @@ const RIVER_CONTROL: [number, number, number][] = [
   [40.6, 44, 3.9],
   [45.0, 49, 4.4],
   [49.0, 54, 5.0],
+  // Überlauf nach Süden über die Plateaukante
+  [50.6, 59.5, 3.0],
+  [51.0, 63.2, 2.7],
+  [51.1, 66.5, 2.6],
+  [51.2, 70, 2.6],
 ];
 
 export const LAKE = { x: 35, z: 45, rx: 22, rz: 14 };
@@ -82,7 +123,8 @@ function catmull(p0: number, p1: number, p2: number, p3: number, t: number): num
 }
 
 function riverLevelAt(z: number): number {
-  // Oberhalb der Klippe Plateau-Wasserspiegel, darunter 0
+  // Oberhalb der Nordklippe Plateau-Wasserspiegel, im Tal 0, hinter der Südkante stürzt er bis zum Meer
+  if (z > SOUTH_EDGE_Z) return lerp(WATER_LEVEL, SEA_LEVEL, smoothstep(SOUTH_EDGE_Z, SOUTH_EDGE_Z + 10, z));
   return lerp(WATER_LEVEL, PLATEAU_LEVEL, smoothstep(CLIFF_BOTTOM_Z, CLIFF_TOP_Z, z));
 }
 
@@ -105,15 +147,15 @@ export function riverPath(seed: number): RiverPoint[] {
       const t = k / steps;
       let x = catmull(p0[0], p1[0], p2[0], p3[0], t);
       const z = catmull(p0[1], p1[1], p2[1], p3[1], t);
-      // sanftes Mäandern, aber nicht am Wasserfall
-      const wiggle = z > CLIFF_BOTTOM_Z + 4 ? n(z * 0.05, 3.7) * 0.9 : 0;
+      // sanftes Mäandern, aber nicht an den Wasserfällen
+      const wiggle = z > CLIFF_BOTTOM_Z + 4 && z < 52 ? n(z * 0.05, 3.7) * 0.9 * (1 - smoothstep(40, 52, z)) : 0;
       x += wiggle;
       const w = lerp(p1[2], p2[2], t);
       pts.push({ x, z, w, level: riverLevelAt(z) });
     }
   }
   const last = c[c.length - 1];
-  pts.push({ x: last[0], z: last[1], w: last[2], level: WATER_LEVEL });
+  pts.push({ x: last[0], z: last[1], w: last[2], level: riverLevelAt(last[1]) });
   riverCache.set(seed, pts);
   return pts;
 }
@@ -226,12 +268,26 @@ export function worldHeight(x: number, z: number, seed: number): number {
   if (e > -8) {
     const t = e + 8;
     const foot = 18 * smoothstep(0, 80, t) * (0.65 + 0.35 * fbm(n2, x * 0.012, z * 0.012, 2));
-    const mt = smoothstep(25, 300, t);
+    // Gebirge im Osten/Westen weiter draußen: dort liegen breite Hügel mit den Nachbar-Terrassen
+    const tm = valleyEdgeDistance(x * 0.7, z) + 8;
+    const mt = smoothstep(25, 300, tm);
     const ridge = ridged(n, x * 0.0032 + 7.1, z * 0.0032 - 3.3, 5);
     const massif = 70 + 250 * ridge + 70 * fbm(n2, x * 0.0016 + 2.2, z * 0.0016, 3);
     h += foot + mt * massif + t * 0.07;
     // ferne Riesen
-    h += smoothstep(500, 1200, t) * (120 + 200 * ridged(n2, x * 0.0012, z * 0.0012, 4));
+    h += smoothstep(500, 1200, tm) * (120 + 200 * ridged(n2, x * 0.0012, z * 0.0012, 4));
+  }
+  // Plateaukante im Süden: steiler Abbruch ins Wolkenmeer
+  const rz = rimZ(x) + 1.6 * n2(x * 0.05, 7.7);
+  const drop = smoothstep(rz, rz + 10, z);
+  if (drop > 0) h = lerp(h, ABYSS_FLOOR + 6 * fbm(n, x * 0.01, z * 0.01, 2), drop);
+  // Nachbar-Terrassen
+  for (const site of NEIGHBOR_SITES) {
+    const d = Math.hypot(x - site.x, z - site.z);
+    if (d < site.radius + TERRACE_BLEND) {
+      const k = 1 - smoothstep(site.radius * 0.85, site.radius + TERRACE_BLEND, d);
+      h = lerp(h, site.height + 0.12 * n(x * 0.2, z * 0.2), k);
+    }
   }
   // Wasserfall-Klippe im Norden
   const cliffSide = 1 - smoothstep(22, 46, Math.abs(x - WATERFALL_X));
@@ -363,9 +419,16 @@ export function generateWorld(seed: number): WorldMap {
       width: 4.2,
     },
     start: { i: 19, j: 29 },
+    southFall: southFallOf(riverPath(seed)),
   };
   mapCache.set(seed, map);
   return map;
+}
+
+function southFallOf(pts: RiverPoint[]): WorldMap['southFall'] {
+  let best = pts[0];
+  for (const p of pts) if (Math.abs(p.z - SOUTH_EDGE_Z) < Math.abs(best.z - SOUTH_EDGE_Z)) best = p;
+  return { x: best.x, z: SOUTH_EDGE_Z, top: WATER_LEVEL, bottom: SEA_LEVEL, width: best.w * 2 };
 }
 
 /** Mittlere Höhe einer Kachel */

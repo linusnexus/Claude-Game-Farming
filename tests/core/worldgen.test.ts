@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { GRID, TileKind, generateWorld, initialRocks, initialTrees, tileCenter, worldHeight, worldToTile } from '../../src/core/worldgen';
+import {
+  CLOUD_LEVEL,
+  GRID,
+  NEIGHBOR_SITES,
+  SEA_LEVEL,
+  TileKind,
+  generateWorld,
+  initialRocks,
+  initialTrees,
+  tileCenter,
+  worldHeight,
+  worldToTile,
+} from '../../src/core/worldgen';
 import { regionAt } from '../../src/data';
 
 describe('world generation', () => {
@@ -58,5 +70,53 @@ describe('world generation', () => {
     expect(worldHeight(0, 0, 42)).toBeLessThan(6);
     expect(worldHeight(0, -400, 42)).toBeGreaterThan(60);
     expect(worldHeight(400, 300, 42)).toBeGreaterThan(60);
+  });
+});
+
+describe('Umgebung nach der Referenzskizze', () => {
+  const map = generateWorld(42);
+
+  it('fällt hinter der Südkante tief unter das Wolkenmeer', () => {
+    expect(worldHeight(0, 140, 42)).toBeLessThan(CLOUD_LEVEL);
+    expect(worldHeight(-60, 120, 42)).toBeLessThan(CLOUD_LEVEL);
+    expect(SEA_LEVEL).toBeLessThan(CLOUD_LEVEL);
+    expect(worldHeight(400, 300, 42)).toBeGreaterThan(60);
+  });
+
+  it('hat 8 flache, getrennte Nachbar-Terrassen außerhalb des Tals', () => {
+    expect(NEIGHBOR_SITES).toHaveLength(8);
+    for (const s of NEIGHBOR_SITES) {
+      const dist = Math.hypot(s.x, s.z);
+      expect(dist).toBeGreaterThanOrEqual(90);
+      expect(dist).toBeLessThanOrEqual(200);
+      expect(Math.max(Math.abs(s.x), Math.abs(s.z)) - s.radius).toBeGreaterThan(64);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let a = 0; a < 16; a++)
+        for (const rr of [0, 0.35, 0.7]) {
+          const ang = (a / 16) * Math.PI * 2;
+          const h = worldHeight(s.x + Math.cos(ang) * rr * s.radius, s.z + Math.sin(ang) * rr * s.radius, 42);
+          lo = Math.min(lo, h);
+          hi = Math.max(hi, h);
+        }
+      expect(hi - lo).toBeLessThan(1.5);
+      expect(lo).toBeGreaterThan(4);
+      expect(Math.abs(worldHeight(s.x, s.z, 42) - s.height)).toBeLessThan(0.5);
+    }
+    for (let a = 0; a < NEIGHBOR_SITES.length; a++)
+      for (let b = a + 1; b < NEIGHBOR_SITES.length; b++) {
+        const A = NEIGHBOR_SITES[a];
+        const B = NEIGHBOR_SITES[b];
+        expect(Math.hypot(A.x - B.x, A.z - B.z)).toBeGreaterThan(A.radius + B.radius);
+      }
+  });
+
+  it('lässt den Bergsee als Wasserfall über die Südkante fallen', () => {
+    const f = map.southFall;
+    expect(f.top - f.bottom).toBeGreaterThan(20);
+    const [i, j] = worldToTile(f.x, 63);
+    expect(j).toBe(63);
+    expect(map.tiles[63 * GRID + i]).toBe(TileKind.Water);
+    expect(worldHeight(f.x, f.z + 14, 42)).toBeLessThan(CLOUD_LEVEL);
   });
 });
