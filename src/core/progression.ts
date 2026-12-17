@@ -1,4 +1,5 @@
 // Level-Kurve für Dorflevel und alle Fähigkeiten (bis 1000).
+import type { SkillId } from './types';
 
 export const MAX_LEVEL = 1000;
 
@@ -51,4 +52,14 @@ export function levelFromXp(xp: number): LevelInfo {
 /** +1 % je Level */
 export function skillMultiplier(level: number): number {
   return 1 + 0.01 * (level - 1);
+}
+
+/** Aktuelles Dorflevel eines Spielstands */
+export function villageLevel(state: { villageXp: number }): number {
+  return levelFromXp(state.villageXp).level;
+}
+
+/** Aktuelles Level einer Fähigkeit */
+export function skillLevel(state: { skillsXp: Partial<Record<SkillId, number>> }, id: SkillId): number {
+  return levelFromXp(state.skillsXp[id] ?? 0).level;
 }

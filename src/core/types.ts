@@ -72,3 +72,146 @@ export interface Appearance {
 }
 
 export const SEASON_NAMES = ['Frühling', 'Sommer', 'Herbst', 'Winter'] as const;
+
+// ——— Spielzustand ———
+
+/** Version des Spielstand-Formats (Migrationen in save.ts) */
+export const SAVE_VERSION = 1;
+
+export interface TreeEntity {
+  id: number;
+  i: number;
+  j: number;
+  species: string;
+  /** 0 = Setzling, 1 = ausgewachsen */
+  growth: number;
+  /** sichtbare Größe 0.85–1.25 */
+  scale: number;
+}
+
+export interface RockEntity {
+  id: number;
+  i: number;
+  j: number;
+  size: number;
+}
+
+export type BuildingStatus = 'idle' | 'working' | 'storage_full' | 'missing_input' | 'no_worker' | 'constructing';
+
+export interface Building {
+  id: number;
+  type: string;
+  i: number;
+  j: number;
+  rot: 0 | 1 | 2 | 3;
+  level: number;
+  construction: { kind: 'build' | 'upgrade'; remaining: number; total: number } | null;
+  workers: number[];
+  recipe: string | null;
+  /** Fortschritt des laufenden Durchgangs in Sekunden */
+  progress: number;
+  status: BuildingStatus;
+  crop: { id: string; growth: number } | null;
+  /** Felder: Bauer pflanzt automatisch nach; Werkstätten: Rezept wiederholen */
+  auto: boolean;
+}
+
+export interface Wish {
+  template: string;
+  text: string;
+  target: string;
+  amount: number;
+  since: number;
+}
+
+export interface Villager {
+  id: number;
+  name: string;
+  /** Story-Figur (z. B. 'tomas'), sonst undefined */
+  character?: string;
+  appearance: Appearance;
+  traits: string[];
+  home: number | null;
+  job: number | null;
+  needs: { food: number; energy: number; fun: number; social: number };
+  mood: number;
+  xp: number;
+  friendship: number;
+  favoriteFood: string;
+  wish: Wish | null;
+  wishTimer: number;
+  arrivedAt: number;
+  lastFoods: string[];
+}
+
+export interface Order {
+  id: number;
+  client: string;
+  items: Cost;
+  reward: Reward;
+  tier: number;
+}
+
+export interface GoalSet {
+  key: string;
+  goals: { template: string; target: number; base: number; claimed: boolean }[];
+}
+
+export type StoryPhase = 'intro' | 'active' | 'outro' | 'reward' | 'waiting';
+
+export interface StoryState {
+  chapter: string | null;
+  phase: StoryPhase;
+  delivered: string[];
+  done: string[];
+  seen: string[];
+}
+
+export interface ChronicleEntry {
+  t: number;
+  day: number;
+  text: string;
+  icon: string;
+}
+
+export interface GameState {
+  version: number;
+  id: string;
+  createdAt: number;
+  lastTick: number;
+  playerName: string;
+  villageName: string;
+  seed: number;
+  resources: Record<string, number>;
+  buildings: Building[];
+  villagers: Villager[];
+  trees: TreeEntity[];
+  rocks: RockEntity[];
+  nextId: number;
+  regions: string[];
+  villageXp: number;
+  skillsXp: Record<SkillId, number>;
+  unlocks: string[];
+  research: { done: string[]; active: { id: string; progress: number } | null };
+  orders: Order[];
+  orderRefill: number[];
+  goals: { daily: GoalSet; weekly: GoalSet; giftDay: string };
+  achievements: Record<string, number>;
+  stats: Record<string, number>;
+  market: Record<string, number>;
+  story: StoryState;
+  codex: Record<string, { count: number; first: number }>;
+  chronicle: ChronicleEntry[];
+  flags: Record<string, number>;
+  arrivalTimer: number;
+}
+
+/** Wirkungen (Forschung u. a.) */
+export type Effect =
+  | { kind: 'speed'; target: string; amount: number }
+  | { kind: 'yield'; target: string; amount: number }
+  | { kind: 'unlock'; id: string }
+  | {
+      kind: 'storage' | 'sellPrice' | 'wellRadius' | 'offSeason' | 'mood' | 'harmony' | 'researchSlots' | 'buildSlots' | 'moveSpeed';
+      amount: number;
+    };

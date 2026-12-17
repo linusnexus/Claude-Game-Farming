@@ -183,3 +183,14 @@ export function villageTitle(level: number): string {
   for (const [l, name] of VILLAGE_TITLES) if (level >= l) t = name;
   return t;
 }
+
+/**
+ * Belohnung für ein neues Dorflevel: Taler wachsen mit dem Level,
+ * jedes 5. Level ein Sternsplitter, jedes 25. zwei weitere.
+ */
+export function villageLevelReward(level: number): Reward {
+  const resources: Record<string, number> = { coins: Math.round(15 * Math.pow(level, 1.2)) };
+  const shards = (level % 5 === 0 ? 1 : 0) + (level % 25 === 0 ? 2 : 0);
+  if (shards) resources.starshards = shards;
+  return { resources };
+}
