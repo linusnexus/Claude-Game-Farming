@@ -30,7 +30,21 @@ export const T = {
     buildDone: 'Fertig',
     run: 'Sprinten',
     stamina: 'Ausdauer',
-    hintDesktop: 'WASD laufen · Umschalt sprinten · Maus ziehen: umsehen · Leertaste springen · E handeln · B bauen',
+    hintDesktop: 'WASD laufen · Umschalt sprinten · Maus ziehen: umsehen · Leertaste springen · E handeln · B bauen · M Karte',
+  },
+  /** Weltkarte */
+  map: {
+    open: 'Weltkarte öffnen',
+    title: 'Weltkarte',
+    close: 'Schließen',
+    zoomIn: 'Näher heran',
+    zoomOut: 'Weiter weg',
+    me: 'Zu mir',
+    you: 'Du',
+    castle: 'Schloss',
+    home: 'Dein Dorf',
+    fromCastle: (km: string) => `${km} km vom Schloss`,
+    help: 'Ziehen zum Verschieben · Mausrad oder +/− zum Zoomen',
   },
   /** Bauen */
   build: {

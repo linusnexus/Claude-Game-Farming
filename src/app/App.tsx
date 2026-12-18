@@ -1,6 +1,6 @@
 // Vorläufiger Einstieg: lädt den lokalen Spielstand (oder beginnt neu) und zeigt die 3D-Welt.
 // Menüs, Intro und Speichern folgen mit dem Oberflächen-Gerüst.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Game } from '../core/game';
 import { newGame } from '../core/newgame';
 import { catchUp, deserialize } from '../core/save';
@@ -10,6 +10,7 @@ import { WorldView } from '../world/WorldView';
 import { TouchControls } from './hud/TouchControls';
 import { ActionPrompt } from './hud/ActionPrompt';
 import { StaminaBar } from './hud/StaminaBar';
+import { WorldMap } from './hud/WorldMap';
 import { ResourceBar } from './hud/ResourceBar';
 import { Toasts } from './hud/Toasts';
 import { BuildPanel } from './hud/BuildPanel';
@@ -76,6 +77,14 @@ export function App() {
   const [world, setWorld] = useState<WorldView | null>(null);
   const [prompt, setPrompt] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
+  // die große Karte verdeckt die Welt ganz: solange sie offen ist, steht die 3D-Welt still
+  const pauseWorld = useCallback(
+    (on: boolean) => {
+      if (on) world?.stop();
+      else world?.start();
+    },
+    [world],
+  );
   const [touch] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true);
 
   // nach einem Klick mit Maus/Finger den Knopf nicht fokussiert lassen: sonst löst die Leertaste (Springen) ihn erneut aus
@@ -146,6 +155,7 @@ export function App() {
       {ready && world && world.control === 'player' && !world.game.readOnly && (
         <>
           <ResourceBar game={world.game} />
+          {!building && <WorldMap player={world.player} pause={pauseWorld} />}
           <Toasts game={world.game} view={world} />
           {(building || !touch) && (
             <button type="button" className={`mode-toggle${building ? ' is-on' : ''}`} onClick={() => world.setBuildMode(!building)}>
