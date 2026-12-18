@@ -10,7 +10,7 @@ import { PLOT, plazaObstacles, tierFor } from '../../src/world/buildings/Buildin
 import { buildingBase, buildingPlacement } from '../../src/world/buildings/BuildingLayer';
 import { treePlacement } from '../../src/world/vegetation/Forest';
 import { bridgeDeck } from '../../src/world/terrain/Bridge';
-import { PLAYER_RADIUS, VillageGround, freeSpotNear, moveWithCollision } from '../../src/world/player/collision';
+import { PLAYER_RADIUS, VillageGround, freeSpotNear, landingSpot, moveWithCollision } from '../../src/world/player/collision';
 
 const T0 = Date.UTC(2026, 5, 1, 12, 0, 0);
 
@@ -176,6 +176,20 @@ describe('Kollision der Spielfigur', () => {
     const mx = (deck.x0 + deck.x1) / 2;
     expect(ground.blocked(mx, deck.z, PLAYER_RADIUS)).toBe(false);
     expect(ground.onPath(mx, deck.z)).toBe(true);
+  });
+
+  it('landingSpot findet für die Schnellreise den nächsten begehbaren Platz, auch weit draußen im Meer', () => {
+    const { game, ground } = setup();
+    const o = homeOrigin();
+    const p = game.state.player;
+    expect(landingSpot(ground, p, PLAYER_RADIUS)).toEqual({ x: p.x, z: p.z });
+    // mitten im tiefen Meer hinter der Grenze: landet am Strand dahinter
+    const sea = { x: WORLD_HALF - 200 - o.x, z: 5000 - o.z };
+    expect(ground.blocked(sea.x, sea.z, PLAYER_RADIUS)).toBe(true);
+    const out = landingSpot(ground, sea, PLAYER_RADIUS)!;
+    expect(out).not.toBeNull();
+    expect(ground.blocked(out.x, out.z, PLAYER_RADIUS)).toBe(false);
+    expect(Math.hypot(out.x - sea.x, out.z - sea.z)).toBeLessThan(800);
   });
 
   it('freeSpotNear schiebt eine eingebaute Figur an den nächsten freien Platz', () => {

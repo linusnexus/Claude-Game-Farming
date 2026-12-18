@@ -371,3 +371,20 @@ export function worldHeightAt(x: number, z: number): number {
   h = withCastleRock(x, z, h, r);
   return withWorldEdge(x, z, h);
 }
+
+/** Punkt auf dem Sandstrand an der nächstgelegenen Küste (Ziel der Schnellreise „Zum Strand“) */
+export function nearestBeach(x: number, z: number): { x: number; z: number } {
+  const alongX = Math.abs(x) >= Math.abs(z);
+  const sign = (alongX ? x : z) >= 0 ? 1 : -1;
+  const keep = clamp(alongX ? z : x, -WORLD_HALF * 0.85, WORLD_HALF * 0.85);
+  const target = WORLD_SHORE - 50;
+  const at = (r: number) => (alongX ? edgeMetric(sign * r, keep) : edgeMetric(keep, sign * r));
+  let lo = WORLD_HALF - 4000;
+  let hi = WORLD_HALF + 200;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (at(mid) < target) lo = mid;
+    else hi = mid;
+  }
+  return alongX ? { x: sign * lo, z: keep } : { x: keep, z: sign * lo };
+}

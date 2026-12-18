@@ -34,7 +34,7 @@ import { InputSource, type InputState } from './input/InputState';
 import { FollowCamera } from './camera/FollowCamera';
 import { PlayerController } from './player/PlayerController';
 import { PlayerAvatar } from './player/PlayerAvatar';
-import { VillageGround } from './player/collision';
+import { PLAYER_RADIUS, VillageGround, landingSpot } from './player/collision';
 import { findInteraction, nearbyInteractions, performInteraction, type Interaction } from './interact/Interactions';
 import { BuildMode } from './interact/BuildMode';
 
@@ -291,6 +291,21 @@ export class WorldView {
   stop(): void {
     this.running = false;
     cancelAnimationFrame(this.raf);
+  }
+
+  /**
+   * Schnellreise: die Figur an den nächsten begehbaren Platz bei (gx, gz) in Weltkoordinaten setzen.
+   * false, wenn im Umkreis von 3 km nichts begehbar ist (z. B. mitten im Meer weit hinter der Grenze).
+   */
+  travelTo(gx: number, gz: number, face?: { x: number; z: number }): boolean {
+    const o = homeOrigin();
+    const spot = landingSpot(this.ground, { x: gx - o.x, z: gz - o.z }, PLAYER_RADIUS);
+    if (!spot) return false;
+    // mit `face` blickt die Figur (und die Kamera hinter ihr) in diese Richtung, etwa am Strand aufs Meer
+    const heading = face ? Math.atan2(face.x, face.z) : undefined;
+    this.player.moveTo(spot.x, spot.z, heading);
+    if (face) this.follow.yaw = Math.atan2(-face.x, -face.z);
+    return true;
   }
 
   setQuality(q: Quality): void {

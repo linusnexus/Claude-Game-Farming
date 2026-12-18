@@ -3,7 +3,7 @@
 // Die Kacheln backt ein gemeinsamer MapTileBaker zeilenweise im Zeitbudget je Bild.
 import { useEffect, useRef, useState } from 'react';
 import { homeOrigin } from '../../core/worldgen';
-import { BIOME_NAMES, biomeAt } from '../../core/worldmap/WorldGen';
+import { BIOME_NAMES, biomeAt, nearestBeach } from '../../core/worldmap/WorldGen';
 import { MAP_TILE, MapTileBaker, tileKey, type MapTile } from '../../core/worldmap/mapColor';
 import { MAP_SCALES, clampMapScale, headingAngle, tileScaleFor, visibleTiles } from '../../core/worldmap/mapView';
 import type { PlayerController } from '../../world/player/PlayerController';
@@ -193,6 +193,28 @@ function drawMarkers(ctx: CanvasRenderingContext2D, w: number, h: number, cx: nu
   }
 }
 
+function drawTarget(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(-4, -8, -10, -12, -10, -19);
+  ctx.arc(0, -19, 10, Math.PI, 0);
+  ctx.bezierCurveTo(10, -12, 4, -8, 0, 0);
+  ctx.fillStyle = '#e8702e';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#fff6e8';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -19, 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff6e8';
+  ctx.fill();
+  ctx.restore();
+}
+
+const km = (m: number) => (m / 1000).toLocaleString('de-DE', { maximumFractionDigits: m < 10000 ? 1 : 0 });
+
 /** runde Maßstabsangabe für etwa `px` Pixel */
 function scaleBar(mpp: number, px = 110): { px: number; label: string } {
   const m = mpp * px;
@@ -257,11 +279,32 @@ function Minimap({ player, onOpen, paused }: { player: PlayerController; onOpen:
   );
 }
 
-function BigMap({ player, onClose }: { player: PlayerController; onClose: () => void }) {
+/** Schnellreise zu (gx, gz) in Weltkoordinaten; false, wenn dort nirgends gelandet werden kann */
+export type Travel = (gx: number, gz: number, face?: { x: number; z: number }) => boolean;
+
+function BigMap({ player, onClose, travel }: { player: PlayerController; onClose: () => void; travel: Travel }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   const view = useRef({ cx: 0, cz: 0, mpp: 32 });
   const [info, setInfo] = useState({ bar: scaleBar(32), where: '' });
+  const pin = useRef<Spot | null>(null);
+  /** Blickrichtung bei der Ankunft (am Strand aufs Meer) */
+  const face = useRef<Spot | undefined>(undefined);
+  const [target, setTarget] = useState<{ name: string; away: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const choose = (p: Spot | null, look?: Spot) => {
+    pin.current = p;
+    face.current = look;
+    setFailed(false);
+    if (!p) return setTarget(null);
+    const me = worldPos(player);
+    setTarget({ name: BIOME_NAMES[biomeAt(p.x, p.z)], away: T.map.away(km(Math.hypot(p.x - me.x, p.z - me.z))) });
+  };
+  const go = (p: Spot) => {
+    if (travel(p.x, p.z, face.current)) onClose();
+    else setFailed(true);
+  };
   useCanvasSize(canvas, size.w, size.h);
 
   useEffect(() => {
@@ -285,9 +328,12 @@ function BigMap({ player, onClose }: { player: PlayerController; onClose: () => 
       const me = worldPos(player);
       drawMap(ctx, size.w, size.h, v.cx, v.cz, v.mpp);
       drawMarkers(ctx, size.w, size.h, v.cx, v.cz, v.mpp, me, player.heading, null, true);
+      if (pin.current) {
+        const [x, y] = toScreen(size.w, size.h, v.cx, v.cz, v.mpp, pin.current);
+        drawTarget(ctx, x, y);
+      }
       if (n++ % 15 === 0) {
-        const km = (Math.hypot(me.x, me.z) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 });
-        setInfo({ bar: scaleBar(v.mpp), where: `${BIOME_NAMES[biomeAt(me.x, me.z)]} · ${T.map.fromCastle(km)}` });
+        setInfo({ bar: scaleBar(v.mpp), where: `${BIOME_NAMES[biomeAt(me.x, me.z)]} · ${T.map.fromCastle(km(Math.hypot(me.x, me.z)))}` });
       }
     };
     raf = requestAnimationFrame(tick);
@@ -304,9 +350,12 @@ function BigMap({ player, onClose }: { player: PlayerController; onClose: () => 
 
   // Ziehen verschiebt, zwei Finger zoomen
   const pointers = useRef(new Map<number, { x: number; y: number }>());
+  // Antippen ohne Ziehen setzt das Reiseziel
+  const tap = useRef<{ x: number; y: number; moved: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
     (e.target as Element).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    tap.current = pointers.current.size === 1 ? { x: e.clientX, y: e.clientY, moved: 0 } : null;
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const ps = pointers.current;
@@ -323,9 +372,15 @@ function BigMap({ player, onClose }: { player: PlayerController; onClose: () => 
       if (before > 4 && after > 4) zoomAt(before / after, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
     }
     ps.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (tap.current) tap.current.moved = Math.max(tap.current.moved, Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y));
   };
   const onPointerUp = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId);
+    const t = tap.current;
+    tap.current = null;
+    if (e.type !== 'pointerup' || !t || t.moved > 6) return;
+    const v = view.current;
+    choose({ x: v.cx + (e.clientX - size.w / 2) * v.mpp, z: v.cz + (e.clientY - size.h / 2) * v.mpp });
   };
 
   return (
@@ -353,6 +408,29 @@ function BigMap({ player, onClose }: { player: PlayerController; onClose: () => 
         </button>
         <button
           type="button"
+          onClick={() => {
+            const me = worldPos(player);
+            const b = nearestBeach(me.x, me.z);
+            view.current = { cx: b.x, cz: b.z, mpp: 8 };
+            // aufs Meer schauen: hinaus entlang der Achse, an der die Küste liegt
+            const out = Math.abs(b.x) >= Math.abs(b.z) ? { x: Math.sign(b.x), z: 0 } : { x: 0, z: Math.sign(b.z) };
+            choose(b, out);
+          }}
+        >
+          {T.map.beach}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const h = homeOrigin();
+            view.current = { cx: h.x, cz: h.z, mpp: 8 };
+            choose({ x: h.x, z: h.z });
+          }}
+        >
+          {T.map.home2}
+        </button>
+        <button
+          type="button"
           className="bigmap-me"
           onClick={() => {
             const me = worldPos(player);
@@ -372,12 +450,26 @@ function BigMap({ player, onClose }: { player: PlayerController; onClose: () => 
         {info.bar.label}
       </div>
       <p className="bigmap-help">{T.map.help}</p>
+      {target && pin.current && (
+        <section className="bigmap-target" aria-label={T.map.target}>
+          <div>
+            <strong>{target.name}</strong>
+            <span>{failed ? T.map.noLanding : target.away}</span>
+          </div>
+          <button type="button" className="bigmap-go" onClick={() => pin.current && go(pin.current)}>
+            {T.map.travel}
+          </button>
+          <button type="button" className="bigmap-x" onClick={() => choose(null)} aria-label={T.map.clearTarget}>
+            ×
+          </button>
+        </section>
+      )}
     </div>
   );
 }
 
 /** `pause`: die 3D-Welt hinter der großen Karte anhalten (sie ist ganz verdeckt) – die Karte bekommt das ganze Bild */
-export function WorldMap({ player, pause }: { player: PlayerController; pause: (on: boolean) => void }) {
+export function WorldMap({ player, pause, travel }: { player: PlayerController; pause: (on: boolean) => void; travel: Travel }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -400,7 +492,7 @@ export function WorldMap({ player, pause }: { player: PlayerController; pause: (
   return (
     <>
       <Minimap player={player} onOpen={() => setOpen(true)} paused={open} />
-      {open && <BigMap player={player} onClose={() => setOpen(false)} />}
+      {open && <BigMap player={player} onClose={() => setOpen(false)} travel={travel} />}
     </>
   );
 }

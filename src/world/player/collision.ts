@@ -291,6 +291,21 @@ export function moveWithCollision(ground: GroundQuery, pos: XZ, delta: XZ, radiu
 }
 
 /** Steht die Figur frei, bleibt sie; sonst der nächste freie Platz auf Ringen um sie herum */
+/** Landeplatz der Schnellreise: der nächste begehbare Platz bis `maxDist` Meter vom Ziel, sonst null */
+export function landingSpot(ground: GroundQuery, pos: XZ, radius: number, maxDist = 3000): XZ | null {
+  if (!ground.blocked(pos.x, pos.z, radius)) return { x: pos.x, z: pos.z };
+  for (let d = 2; d <= maxDist; d += Math.max(2, d * 0.04)) {
+    const n = Math.min(96, Math.max(8, Math.ceil((Math.PI * 2 * d) / Math.max(2, d * 0.04))));
+    for (let s = 0; s < n; s++) {
+      const a = (s / n) * Math.PI * 2;
+      const x = pos.x + Math.sin(a) * d;
+      const z = pos.z + Math.cos(a) * d;
+      if (!ground.blocked(x, z, radius)) return { x, z };
+    }
+  }
+  return null;
+}
+
 export function freeSpotNear(ground: GroundQuery, pos: XZ, radius: number): XZ {
   if (!ground.blocked(pos.x, pos.z, radius)) return { x: pos.x, z: pos.z };
   for (let d = 0.5; d <= 40; d += 0.5) {

@@ -85,6 +85,7 @@ export function App() {
     },
     [world],
   );
+  const travelTo = useCallback((gx: number, gz: number, face?: { x: number; z: number }) => world?.travelTo(gx, gz, face) ?? false, [world]);
   const [touch] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true);
 
   // nach einem Klick mit Maus/Finger den Knopf nicht fokussiert lassen: sonst löst die Leertaste (Springen) ihn erneut aus
@@ -155,7 +156,7 @@ export function App() {
       {ready && world && world.control === 'player' && !world.game.readOnly && (
         <>
           <ResourceBar game={world.game} />
-          {!building && <WorldMap player={world.player} pause={pauseWorld} />}
+          {!building && <WorldMap player={world.player} pause={pauseWorld} travel={travelTo} />}
           <Toasts game={world.game} view={world} />
           {(building || !touch) && (
             <button type="button" className={`mode-toggle${building ? ' is-on' : ''}`} onClick={() => world.setBuildMode(!building)}>

@@ -298,3 +298,26 @@ describe('Dorf auf dem Heim-Grundstück', () => {
     }
   });
 });
+
+describe('Schnellreise-Ziele', () => {
+  it('nearestBeach liefert einen Punkt auf dem Sandstrand an der nächstgelegenen Küste', async () => {
+    const { nearestBeach } = await import('../../src/core/worldmap/WorldGen');
+    const cases: [number, number, (p: { x: number; z: number }) => boolean][] = [
+      [1000, 200, (p) => p.x > WORLD_HALF * 0.9],
+      [-5000, -300000, (p) => p.z < -WORLD_HALF * 0.9],
+      [-390000, 1000, (p) => p.x < -WORLD_HALF * 0.9],
+      [20, 9000, (p) => p.z > WORLD_HALF * 0.9],
+    ];
+    for (const [x, z, side] of cases) {
+      const p = nearestBeach(x, z);
+      expect(side(p)).toBe(true);
+      const e = WORLD_SHORE - edgeMetric(p.x, p.z);
+      expect(e).toBeGreaterThan(20);
+      expect(e).toBeLessThan(90);
+      expect(biomeAt(p.x, p.z)).toBe('coast');
+      const h = worldHeightAt(p.x, p.z);
+      expect(h).toBeGreaterThan(0.05);
+      expect(h).toBeLessThan(1);
+    }
+  });
+});

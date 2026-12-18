@@ -44,7 +44,14 @@ export const T = {
     castle: 'Schloss',
     home: 'Dein Dorf',
     fromCastle: (km: string) => `${km} km vom Schloss`,
-    help: 'Ziehen zum Verschieben · Mausrad oder +/− zum Zoomen',
+    help: 'Antippen setzt ein Reiseziel · Ziehen verschiebt · Mausrad oder +/− zoomt',
+    target: 'Reiseziel',
+    travel: 'Hierhin reisen',
+    beach: 'Zum Strand',
+    home2: 'Nach Hause',
+    clearTarget: 'Ziel entfernen',
+    away: (km: string) => `${km} km von dir`,
+    noLanding: 'Dort gibt es keinen Platz zum Landen. Wähle ein Ziel an Land.',
   },
   /** Bauen */
   build: {
