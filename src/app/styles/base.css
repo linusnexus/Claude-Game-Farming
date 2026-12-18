@@ -124,6 +124,31 @@ textarea {
   animation: prompt-in 160ms ease-out;
 }
 
+.stamina {
+  width: min(13rem, 46vw);
+  height: 0.55rem;
+  border-radius: 999px;
+  background: rgba(20, 24, 48, 0.55);
+  border: 1px solid rgba(255, 246, 232, 0.25);
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.stamina.is-on {
+  opacity: 1;
+}
+
+.stamina-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7fe3a0, #d8f56a);
+  transform-origin: left center;
+}
+
+.stamina.is-tired .stamina-fill {
+  background: linear-gradient(90deg, #f08a5d, #f2c14e);
+}
+
 .action-prompt span:only-child {
   padding-left: 0.6rem;
 }

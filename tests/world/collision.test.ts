@@ -132,15 +132,18 @@ describe('Kollision der Spielfigur', () => {
     expect(ground.onPath(p.x, p.z)).toBe(true);
   });
 
-  it('die alte Brücke trägt erst nach der Reparatur', () => {
+  it('über die alte Brücke kommt man schon vor der Reparatur (über die heile Bretterhälfte)', () => {
     const { game, ground } = setup();
     const deck = bridgeDeck(game.map);
-    const mx = (deck.x0 + deck.x1) / 2;
-    expect(ground.blocked(mx, deck.z, PLAYER_RADIUS)).toBe(true);
+    for (let x = deck.x0 + 0.5; x <= deck.x1 - 0.5; x += 0.25) {
+      expect(ground.blocked(x, deck.z, PLAYER_RADIUS), `x=${x.toFixed(2)}`).toBe(false);
+      expect(ground.heightAt(x, deck.z)).toBeCloseTo(deck.y(x), 5);
+    }
     game.state.flags.bridge = 1;
     ground.refresh();
+    const mx = (deck.x0 + deck.x1) / 2;
     expect(ground.blocked(mx, deck.z, PLAYER_RADIUS)).toBe(false);
-    expect(ground.heightAt(mx, deck.z)).toBeCloseTo(deck.y(mx), 5);
+    expect(ground.onPath(mx, deck.z)).toBe(true);
   });
 
   it('freeSpotNear schiebt eine eingebaute Figur an den nächsten freien Platz', () => {

@@ -1,17 +1,17 @@
 // Was die Aktionstaste gerade tut („Fällen · Eiche“) und auf dem Desktop einmal die Tasten.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { T } from '../i18n';
 
 const HINT_KEYS: [string, string][] = [
   ['W A S D', 'laufen'],
   ['Maus ziehen', 'umsehen'],
-  ['Umschalt', 'rennen'],
+  ['Umschalt', 'sprinten'],
   ['Leertaste', 'springen'],
   ['E', 'handeln'],
   ['B', 'bauen'],
 ];
 
-export function ActionPrompt({ label, touch }: { label: string | null; touch: boolean }) {
+export function ActionPrompt({ label, touch, children }: { label: string | null; touch: boolean; children?: ReactNode }) {
   const [hint, setHint] = useState(!touch);
 
   useEffect(() => {
@@ -23,6 +23,7 @@ export function ActionPrompt({ label, touch }: { label: string | null; touch: bo
   return (
     <>
       <div className="hud-center" aria-live="polite">
+        {children}
         {label && (
           <div className="action-prompt">
             {!touch && <kbd>E</kbd>}

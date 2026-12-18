@@ -28,8 +28,9 @@ export const T = {
     action: 'Handeln',
     build: 'Bauen',
     buildDone: 'Fertig',
-    run: 'Rennen',
-    hintDesktop: 'WASD laufen · Maus ziehen: umsehen · Leertaste springen · E handeln · B bauen',
+    run: 'Sprinten',
+    stamina: 'Ausdauer',
+    hintDesktop: 'WASD laufen · Umschalt sprinten · Maus ziehen: umsehen · Leertaste springen · E handeln · B bauen',
   },
   /** Bauen */
   build: {

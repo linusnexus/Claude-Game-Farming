@@ -96,9 +96,8 @@ export class VillageGround implements GroundQuery {
       const j = (k - i) / GRID;
       const kind = map.tiles[k];
       if (isBridgeTile(map, i, j)) {
-        const b = map.bridge;
-        // die Enden liegen am Ufer; dazwischen trägt erst die reparierte Brücke
-        block[k] = this.bridgeOpen || i === b.i || i === b.i + b.len - 1 ? 0 : 1;
+        // auch die morsche Brücke trägt die Figur (über die heile Bretterhälfte); Bewohner warten auf die Reparatur
+        block[k] = 0;
         if (this.bridgeOpen) path[k] = 1;
         continue;
       }
@@ -205,10 +204,8 @@ export class VillageGround implements GroundQuery {
   }
 
   heightAt(x: number, z: number): number {
-    if (this.bridgeOpen) {
-      const d = deckHeightAt(this.deck, x, z);
-      if (d !== null) return d;
-    }
+    const d = deckHeightAt(this.deck, x, z);
+    if (d !== null) return d;
     const k = tileIndex(x, z);
     if (k >= 0 && !Number.isNaN(this.paved[k])) return this.paved[k];
     return this.heights.at(x, z);

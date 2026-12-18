@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PlayerController, RUN_SPEED, WALK_SPEED, type PlayerGround } from '../../src/world/player/PlayerController';
+import { PlayerController, RUN_SPEED, STAMINA_MAX, WALK_SPEED, type PlayerGround } from '../../src/world/player/PlayerController';
 import { PLAYER_RADIUS } from '../../src/world/player/collision';
 
 const open: PlayerGround = { heightAt: () => 1, blocked: () => false, onPath: () => false };
@@ -59,5 +59,48 @@ describe('Spielfigur-Steuerung', () => {
     expect(p.speed).toBeLessThan(0.5);
     p.moveTo(5, 0);
     expect(wall.blocked(p.position.x, p.position.z, PLAYER_RADIUS)).toBe(false);
+  });
+});
+
+describe('Sprint mit Ausdauer', () => {
+  it('Sprinten kostet Ausdauer; ist sie leer, geht die Figur nur noch', () => {
+    const p = new PlayerController(open, { x: 0, z: 0, heading: 0 });
+    expect(p.stamina).toBe(STAMINA_MAX);
+    walk(p, 1, { move: { x: 1, y: 0 }, run: true });
+    expect(p.stamina).toBeLessThan(STAMINA_MAX);
+    expect(p.sprinting).toBe(true);
+    let t = 1;
+    while (!p.exhausted && t < 30) {
+      walk(p, 0.02, { move: { x: 1, y: 0 }, run: true });
+      t += 0.02;
+    }
+    // ein voller Balken reicht für gut 8 Sekunden Sprint
+    expect(t).toBeGreaterThan(7.5);
+    expect(t).toBeLessThan(10);
+    expect(p.stamina).toBeLessThan(1);
+    expect(p.sprinting).toBe(false);
+    const x0 = p.position.x;
+    walk(p, 1, { move: { x: 1, y: 0 }, run: true });
+    expect(p.position.x - x0).toBeLessThan(WALK_SPEED * 1.2);
+  });
+
+  it('beim Gehen und Stehen füllt sich die Ausdauer wieder, erst dann geht der Sprint wieder', () => {
+    const p = new PlayerController(open, { x: 0, z: 0, heading: 0 });
+    walk(p, 30, { move: { x: 1, y: 0 }, run: true });
+    expect(p.exhausted).toBe(true);
+    walk(p, 2, {});
+    expect(p.stamina).toBeGreaterThan(5);
+    walk(p, 10, {});
+    expect(p.stamina).toBe(STAMINA_MAX);
+    expect(p.exhausted).toBe(false);
+    const x0 = p.position.x;
+    walk(p, 1, { move: { x: 1, y: 0 }, run: true });
+    expect(p.position.x - x0).toBeGreaterThan(RUN_SPEED * 0.8);
+  });
+
+  it('Stehen mit gedrückter Sprinttaste kostet keine Ausdauer', () => {
+    const p = new PlayerController(open, { x: 0, z: 0, heading: 0 });
+    walk(p, 3, { run: true });
+    expect(p.stamina).toBe(STAMINA_MAX);
   });
 });

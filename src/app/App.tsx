@@ -9,6 +9,7 @@ import { Autosave } from '../services/autosave';
 import { WorldView } from '../world/WorldView';
 import { TouchControls } from './hud/TouchControls';
 import { ActionPrompt } from './hud/ActionPrompt';
+import { StaminaBar } from './hud/StaminaBar';
 import { ResourceBar } from './hud/ResourceBar';
 import { Toasts } from './hud/Toasts';
 import { BuildPanel } from './hud/BuildPanel';
@@ -156,7 +157,9 @@ export function App() {
             <BuildPanel game={world.game} build={world.build} touch={touch} />
           ) : (
             <>
-              <ActionPrompt label={prompt} touch={touch} />
+              <ActionPrompt label={prompt} touch={touch}>
+                <StaminaBar player={world.player} />
+              </ActionPrompt>
               {touch && <TouchControls input={world.input} verb={prompt ? prompt.split(' · ')[0] : null} building={false} />}
             </>
           )}
