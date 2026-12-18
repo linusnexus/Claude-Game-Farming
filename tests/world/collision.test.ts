@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WORLD_BORDER, WORLD_HALF, WORLD_SHORE, edgeMetric } from '../../src/core/worldmap/WorldGen';
 import { Vector3 } from 'three';
 import { Game } from '../../src/core/game';
 import { newGame } from '../../src/core/newgame';
@@ -99,9 +100,40 @@ describe('Kollision der Spielfigur', () => {
       if (ground.blocked(Math.cos(ang) * 225 - o.x, Math.sin(ang) * 225 - o.z, PLAYER_RADIUS)) wall++;
     }
     expect(wall).toBeGreaterThan(16);
-    // Weltrand
-    expect(ground.blocked(4096 - 60 - o.x, -o.z, PLAYER_RADIUS)).toBe(true);
-    expect(ground.blocked(-o.x, -4096 + 60 - o.z, PLAYER_RADIUS)).toBe(true);
+    // Weltrand – 100 × so weit draußen wie das Kernland; dessen alter Rand ist offen
+    expect(ground.blocked(WORLD_HALF - 60 - o.x, -o.z, PLAYER_RADIUS)).toBe(true);
+    expect(ground.blocked(-o.x, -WORLD_HALF + 60 - o.z, PLAYER_RADIUS)).toBe(true);
+    // am Strand und ein Stück ins flache Meer hinein kommt man, an der Grenze dahinter nicht mehr
+    let sand = 0, wade = 0, border = 0, n = 0;
+    for (let k = 0; k < 40; k++) {
+      const side = -3000 + k * 150;
+      const find = (target: number) => {
+        let lo = WORLD_HALF - 1200, hi = WORLD_HALF + 100;
+        for (let i = 0; i < 40; i++) {
+          const mid = (lo + hi) / 2;
+          if (edgeMetric(mid, side) < target) lo = mid; else hi = mid;
+        }
+        return lo;
+      };
+      n++;
+      if (!ground.blocked(find(WORLD_SHORE - 100) - o.x, side - o.z, PLAYER_RADIUS)) sand++;
+      if (!ground.blocked(find(WORLD_SHORE + 25) - o.x, side - o.z, PLAYER_RADIUS)) wade++;
+      if (ground.blocked(find(WORLD_BORDER + 4) - o.x, side - o.z, PLAYER_RADIUS)) border++;
+    }
+    expect(sand / n).toBeGreaterThan(0.9);
+    expect(wade / n).toBeGreaterThan(0.9);
+    expect(border).toBe(n);
+    // hinter dem alten Rand geht es in mehreren Richtungen weiter (in anderen liegt Meer oder Fels)
+    let ways = 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let open = 0;
+      for (let k = 0; k < 20; k++) {
+        const d = 4096 + 40 * k;
+        if (!ground.blocked(dx * d + dz * 333 - o.x, dz * d + dx * 333 - o.z, PLAYER_RADIUS)) open++;
+      }
+      if (open > 10) ways++;
+    }
+    expect(ways).toBeGreaterThanOrEqual(2);
   });
 
   it('gleitet an einer Hauswand entlang statt stehen zu bleiben', () => {

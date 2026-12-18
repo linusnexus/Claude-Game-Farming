@@ -1,5 +1,6 @@
-// Ferngelände um das Tal: Polar-Gitter vom Talrand über die ganze große Welt, nach außen gröber. Wo die Blöcke der
-// großen Welt schon fein geladen sind, taucht es per Maske tief unter das feine Gelände ab.
+// Ferngelände um die Figur: Polar-Gitter (zuerst um das Tal) bis 7,2 km hinaus, nach außen gröber; wandert mit, wenn
+// die Figur weit weg ist. Wo die Blöcke der großen Welt schon fein geladen sind, taucht es per Maske tief unter das
+// feine Gelände ab.
 // Gleiche Bodenfärbung wie das Tal (Schneegrenze, Felsbänder, Wälder); im Tal liegt der Ring etwas tiefer
 // und wird per Polygon-Versatz hinter das feine Gelände geschoben.
 import { BufferAttribute, BufferGeometry, Mesh, type ShaderMaterial } from 'three';
@@ -13,7 +14,10 @@ export const MOUNTAIN_OUTER = 7200;
 /** So weit liegt der Ring im Bereich des feinen Geländes tiefer */
 const SINK = 0.35;
 
-export function buildMountainGeometry(seed: number, segments: number): BufferGeometry {
+/** So weit (u) darf sich die Figur von der Mitte des Ferngeländes entfernen, bevor es neu aufgebaut wird */
+export const RECENTRE_DISTANCE = 2400;
+
+export function buildMountainGeometry(seed: number, segments: number, cx = 0, cz = 0): BufferGeometry {
   // radialer Abstand ≈ 2 × Winkelabstand
   const growth = 1 + (4 * Math.PI) / segments;
   const radii: number[] = [];
@@ -26,8 +30,8 @@ export function buildMountainGeometry(seed: number, segments: number): BufferGeo
     const r = radii[k];
     for (let s = 0; s < segments; s++) {
       const a = (s / segments) * Math.PI * 2;
-      const x = r * Math.cos(a);
-      const z = r * Math.sin(a);
+      const x = cx + r * Math.cos(a);
+      const z = cz + r * Math.sin(a);
       const inside = Math.abs(x) < TERRAIN_HALF && Math.abs(z) < TERRAIN_HALF;
       pos[v++] = x;
       pos[v++] = worldHeight(x, z, seed) - (inside ? SINK : 0);
@@ -62,8 +66,14 @@ export function buildMountainGeometry(seed: number, segments: number): BufferGeo
 export class Mountains {
   readonly mesh: Mesh;
   readonly material: ShaderMaterial;
+  /** Mitte des Polar-Gitters (Dorfkoordinaten) */
+  centre = { x: 0, z: 0 };
+  private readonly seed: number;
+  private readonly segments: number;
 
   constructor(env: EnvLike, seed: number, segments: number, mask?: ChunkMask) {
+    this.seed = seed;
+    this.segments = segments;
     this.material = createGroundMaterial(env, null, seed, mask);
     this.material.polygonOffset = true;
     this.material.polygonOffsetFactor = 1;
@@ -74,6 +84,19 @@ export class Mountains {
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
     this.mesh.updateMatrix();
+  }
+
+  /** zu weit von der Mitte weg: Ferngelände neu um die Figur legen */
+  needsRecentre(x: number, z: number): boolean {
+    return Math.hypot(x - this.centre.x, z - this.centre.z) > RECENTRE_DISTANCE;
+  }
+
+  /** Polar-Gitter neu um (x, z) aufbauen (Dorfkoordinaten) */
+  recentre(x: number, z: number): void {
+    const old = this.mesh.geometry;
+    this.mesh.geometry = buildMountainGeometry(this.seed, this.segments, x, z);
+    old.dispose();
+    this.centre = { x, z };
   }
 
   dispose(): void {

@@ -1,18 +1,35 @@
-// Die gemeinsame Welt: 8192 × 8192 u aus einem festen Seed. In der Mitte das Felsplateau mit dem Schloss, darum das
-// Herzland mit den Grundstücks-Ringen, außen 12 Landschaften in Sektoren (Norden kalt), am Rand der Absturz ins
+// Die gemeinsame Welt: 819 200 × 819 200 u aus einem festen Seed. In der Mitte das Felsplateau mit dem Schloss, darum
+// das Herzland mit den Grundstücks-Ringen und im Kernland (8192 u) 12 Landschaften in Sektoren (Norden kalt) mit den
+// 144 Regionen. Dahinter die Wildnis: dieselben 12 Landschaften in großen Zellen, bis zum fernen Absturz ins
 // Wolkenmeer. Weltkoordinaten: Ursprung = Weltmitte, +x Osten, +z Süden.
 import { CASTLE_FLAT, MEADOW_DROP } from '../castlePlace';
 import { clamp, createNoise2D, fbm, lerp, ridged, smoothstep } from '../rng';
 import { PLOT_INNER, PLOT_OUTER, forNearbyPlots, plotEdgeDistance } from './plots';
 
-export const WORLD_SIZE = 8192;
+/** halbe Kantenlänge des Kernlands (Sektoren und Regionen) */
+export const CORE_HALF = 4096;
+/** die ganze Welt: 100 × das Kernland je Seite */
+export const WORLD_SIZE = 2 * CORE_HALF * 100;
 export const WORLD_HALF = WORLD_SIZE / 2;
+/** Größe der Landschafts-Zellen in der Wildnis */
+export const WILD_CELL = 5200;
 /** Kantenlänge eines Streaming-Blocks */
 export const CHUNK = 256;
 export const CHUNKS_PER_SIDE = WORLD_SIZE / CHUNK;
 export const WORLD_SEED = 20261217;
 /** Wasserspiegel aller Seen, Flüsse und Meere der Welt */
 export const WORLD_WATER_LEVEL = 0;
+/** Uferlinie rings um die Welt (als edgeMetric): davor Sandstrand, dahinter flaches Meer zum Hineinwaten */
+export const WORLD_SHORE = WORLD_HALF - 520;
+/** Grenze im flachen Meer: weiter kommt die Spielfigur nicht */
+export const WORLD_BORDER = WORLD_HALF - 450;
+/** Strand und Meer am Weltrand beginnen so weit vor der Uferlinie */
+const BEACH_START = 1400;
+const SHELF = 80;
+/** Breite des Sandstrands, dahinter der Dschungelgürtel bis JUNGLE_END */
+const BEACH_WIDTH = 110;
+const JUNGLE_END = 1300;
+const SEA_FLOOR = -12;
 /** Oberkante des Wolkenmeers (gleich der Wolkenschlucht am eigenen Dorf) */
 export const WORLD_CLOUD_LEVEL = -28;
 const ABYSS = -92;
@@ -24,7 +41,7 @@ export const HEART_RADIUS = 2400;
 /** Landschaften in Sektor-Reihenfolge, ab Osten im Uhrzeigersinn (von oben gesehen über Süden) */
 export const BIOMES = ['forest', 'rivers', 'lakes', 'coast', 'cloud', 'ruins', 'moor', 'caves', 'snow', 'glacier', 'cherry', 'meadow'] as const;
 export type OuterBiome = (typeof BIOMES)[number];
-export type BiomeId = OuterBiome | 'heart';
+export type BiomeId = OuterBiome | 'heart' | 'jungle';
 
 export const BIOME_NAMES: Record<BiomeId, string> = {
   heart: 'Herzland',
@@ -40,6 +57,7 @@ export const BIOME_NAMES: Record<BiomeId, string> = {
   glacier: 'Gletscher',
   cherry: 'Kirschblütenhügel',
   meadow: 'Blumenwiesen',
+  jungle: 'Dschungel',
 };
 
 const TAU = Math.PI * 2;
@@ -73,24 +91,110 @@ export function sectorPos(x: number, z: number): number {
   return Math.min(BIOMES.length - 1e-9, a / SECTOR);
 }
 
-/** Abstand zum Weltrand als „Radius“ eines abgerundeten Quadrats (mit welligem Rand) */
-export function edgeMetric(x: number, z: number): number {
-  const ax = Math.abs(x) / WORLD_HALF;
-  const az = Math.abs(z) / WORLD_HALF;
-  const m = Math.pow(ax ** 8 + az ** 8, 1 / 8) * WORLD_HALF;
-  return m + 60 * nW(x * 0.002 + 9, z * 0.002);
+/** „Radius“ eines abgerundeten Quadrats der halben Kantenlänge `half` (mit welligem Rand) */
+function squareMetric(x: number, z: number, half: number): number {
+  const ax = Math.abs(x) / half;
+  const az = Math.abs(z) / half;
+  return Math.pow(ax ** 8 + az ** 8, 1 / 8) * half + 60 * nW(x * 0.002 + 9, z * 0.002);
 }
 
-/** Radius des Weltrands in Richtung a (ohne Wellen), abzüglich `margin` */
+/** Abstand zum Weltrand als „Radius“ eines abgerundeten Quadrats: dahinter Strand (WORLD_SHORE), flaches Meer und die Grenze (WORLD_BORDER) */
+export function edgeMetric(x: number, z: number): number {
+  return squareMetric(x, z, WORLD_HALF);
+}
+
+/** Lage im Kernland als „Radius“: bis CORE_HALF Sektoren und Regionen, dahinter Wildnis */
+export function coreMetric(x: number, z: number): number {
+  return squareMetric(x, z, CORE_HALF);
+}
+
+/** Radius des Kernland-Rands in Richtung a (ohne Wellen), abzüglich `margin` */
 export function rimRadius(a: number, margin = 0): number {
   const c = Math.abs(Math.cos(a));
   const s = Math.abs(Math.sin(a));
-  return (WORLD_HALF - margin) / Math.pow(c ** 8 + s ** 8, 1 / 8);
+  return (CORE_HALF - margin) / Math.pow(c ** 8 + s ** 8, 1 / 8);
 }
 
+// ——— Wildnis: Landschafts-Zellen ———
+
+function hash2(i: number, j: number, k: number): number {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k + WORLD_SEED, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+function cellBiome(i: number, j: number): OuterBiome {
+  // im Norden häufiger kalt, im Süden häufiger Küste und Wiesen – sonst gleich verteilt
+  const cz = (j + 0.5) * WILD_CELL;
+  const r = hash2(i, j, 7);
+  if (cz < -60_000 && r < 0.3) return r < 0.15 ? 'snow' : 'glacier';
+  if (cz > 60_000 && r < 0.25) return r < 0.13 ? 'coast' : 'meadow';
+  return BIOMES[Math.floor(hash2(i, j, 3) * BIOMES.length)];
+}
+
+interface WildMix {
+  /** Landschaft der nächsten Zelle */
+  biome: OuterBiome;
+  /** 0 in der Zellmitte … 1 an der Zellgrenze */
+  u: number;
+  /** Gewichte je Landschaft (Summe 1), stetig über alle Grenzen */
+  weights: Map<OuterBiome, number>;
+}
+
+function wildMix(x: number, z: number): WildMix {
+  // Zellmitten etwas verbogen, damit die Grenzen natürlich laufen
+  const wx = x + 900 * nW(x * 0.00021, z * 0.00021);
+  const wz = z + 900 * nW(x * 0.00021 + 17, z * 0.00021 - 5);
+  const ci = Math.floor(wx / WILD_CELL);
+  const cj = Math.floor(wz / WILD_CELL);
+  const ds: number[] = [];
+  const bs: OuterBiome[] = [];
+  let d1 = Infinity;
+  let d2 = Infinity;
+  let b1: OuterBiome = 'meadow';
+  for (let dj = -2; dj <= 2; dj++)
+    for (let di = -2; di <= 2; di++) {
+      const i = ci + di;
+      const j = cj + dj;
+      const px = (i + 0.15 + 0.7 * hash2(i, j, 1)) * WILD_CELL;
+      const pz = (j + 0.15 + 0.7 * hash2(i, j, 2)) * WILD_CELL;
+      const d = Math.hypot(wx - px, wz - pz);
+      const b = cellBiome(i, j);
+      ds.push(d);
+      bs.push(b);
+      if (d < d1) {
+        d2 = d1;
+        d1 = d;
+        b1 = b;
+      } else if (d < d2) d2 = d;
+    }
+  const weights = new Map<OuterBiome, number>();
+  let sum = 0;
+  for (let k = 0; k < ds.length; k++) {
+    // halbe Mischbreite je Seite: an der Grenze (gleicher Abstand) je zur Hälfte
+    const w = 1 - smoothstep(0, CELL_BLEND, ds[k] - d1);
+    if (w <= 0) continue;
+    weights.set(bs[k], (weights.get(bs[k]) ?? 0) + w);
+    sum += w;
+  }
+  for (const [b, w] of weights) weights.set(b, w / sum);
+  return { biome: b1, u: clamp((2 * d1) / (d1 + d2), 0, 1), weights };
+}
+
+/** Breite der weichen Grenze zwischen zwei Wildnis-Zellen */
+const CELL_BLEND = 420;
+/** Übergang Kernland → Wildnis */
+const CORE_BLEND_IN = CORE_HALF - 250;
+const CORE_BLEND_OUT = CORE_HALF + 650;
+
 export function biomeAt(x: number, z: number): BiomeId {
+  const e = WORLD_SHORE - edgeMetric(x, z);
+  if (e < BEACH_WIDTH + 20) return 'coast';
+  if (e < JUNGLE_END) return 'jungle';
   if (Math.hypot(x, z) < heartEdge(x, z)) return 'heart';
-  return BIOMES[Math.floor(sectorPos(x, z))];
+  if (coreMetric(x, z) < CORE_HALF + 200) return BIOMES[Math.floor(sectorPos(x, z))];
+  return wildMix(x, z).biome;
 }
 
 // ——— Höhen ———
@@ -104,7 +208,9 @@ function softMax(a: number, b: number, k: number): number {
 const CASTLE_LAKE = { x: 560, z: -90, rx: 300, rz: 200 };
 
 function heartHeight(x: number, z: number): number {
-  let h = 8 + 16 * fbm(nA, x * 0.0019, z * 0.0019, 4) + 4 * nB(x * 0.011, z * 0.011);
+  // sanft gewellte Hügel, dazu vereinzelte runde Kuppen
+  const knolls = 22 * Math.pow(u01(nD(x * 0.0042 + 4.2, z * 0.0042 - 8.1)), 3);
+  let h = 9 + 24 * fbm(nA, x * 0.0019, z * 0.0019, 4) + 5 * nB(x * 0.011, z * 0.011) + knolls;
   h = softMax(h, 0.9 + 0.3 * nC(x * 0.02, z * 0.02), 3);
   // kleine Seen
   const m = fbm(nC, x * 0.0024 + 5.3, z * 0.0024 - 2.1, 3);
@@ -173,7 +279,7 @@ function outerHeight(x: number, z: number, r: number, he: number): number {
   const s = Math.floor(sp);
   const f = sp - s;
   const n = BIOMES.length;
-  const rim = rimRadius(Math.atan2(z, x), 250);
+  const rim = rimRadius(Math.atan2(z, x), 0);
   const u = clamp((r - he) / Math.max(1, rim - he), 0, 1);
   if (f < BIOME_BLEND) {
     const t = smoothstep(0, 1, 0.5 + (0.5 * f) / BIOME_BLEND);
@@ -184,6 +290,13 @@ function outerHeight(x: number, z: number, r: number, he: number): number {
     return lerp(biomeHeight(BIOMES[s], x, z, u), biomeHeight(BIOMES[(s + 1) % n], x, z, u), t);
   }
   return biomeHeight(BIOMES[s], x, z, u);
+}
+
+function wildHeight(x: number, z: number): number {
+  const m = wildMix(x, z);
+  let h = 0;
+  for (const [b, w] of m.weights) h += w * biomeHeight(b, x, z, m.u);
+  return h;
 }
 
 /** Talform eines Grundstücks (ohne die Eigenheiten des eigenen Dorfs): flacher Talgrund, Hügelfuß ringsum */
@@ -216,12 +329,29 @@ function withCastleRock(x: number, z: number, h: number, r: number): number {
   return lerp(h + 28 * talus, dome, p);
 }
 
+/** Höhe des Strands rings um die Welt; e = Abstand zur Uferlinie (positiv landeinwärts) */
+function beachHeight(x: number, z: number, e: number): number {
+  if (e >= 0) {
+    // flacher Sandstrand, dahinter steigt der Dschungelboden zu sanften, welligen Hügeln an
+    const sand = 0.06 + 0.006 * Math.min(e, BEACH_WIDTH);
+    const jungle = 2.4 + 7 * u01(fbm(nC, x * 0.004, z * 0.004, 3)) + 1.2 * nB(x * 0.03, z * 0.03);
+    return lerp(sand, jungle, smoothstep(BEACH_WIDTH, BEACH_WIDTH + 170, e));
+  }
+  const d = -e;
+  // flacher Sockel im Wasser zum Hineinwaten, dann fällt der Grund zum tiefen Meer ab
+  // (an der Wasserlinie rasch knietief, damit der Uferschaum ein schmaler Saum bleibt)
+  const shelf = -0.06 - 0.24 * smoothstep(0, 10, d) - 0.08 * smoothstep(10, SHELF, d);
+  // dahinter eine weite, türkis leuchtende Lagune, die erst langsam ins tiefe Blau abfällt
+  return lerp(shelf, SEA_FLOOR + 1.5 * nB(x * 0.01, z * 0.01), smoothstep(SHELF, SHELF + 450, d));
+}
+
 function withWorldEdge(x: number, z: number, h: number): number {
-  const em = edgeMetric(x, z);
-  const start = WORLD_HALF - 200 - Math.max(0, h) * 0.55;
-  if (em <= start) return h;
-  const drop = smoothstep(start, WORLD_HALF - 60, em);
-  return lerp(h, ABYSS + 5 * fbm(nE, x * 0.004, z * 0.004, 2), drop);
+  const e = WORLD_SHORE - edgeMetric(x, z);
+  if (e >= BEACH_START) return h;
+  const beach = beachHeight(x, z, e);
+  if (e <= 0) return beach;
+  const t = smoothstep(BEACH_START, 900, e);
+  return lerp(h, beach, t);
 }
 
 /** Geländehöhe der gemeinsamen Welt an (x, z) in Weltkoordinaten */
@@ -230,7 +360,13 @@ export function worldHeightAt(x: number, z: number): number {
   const he = heartEdge(x, z);
   let h = r < he + 400 ? heartHeight(x, z) : 0;
   const tOut = smoothstep(he - 250, he + 350, r);
-  if (tOut > 0) h = lerp(h, outerHeight(x, z, r, he), tOut);
+  if (tOut > 0) {
+    const cm = coreMetric(x, z);
+    const tWild = smoothstep(CORE_BLEND_IN, CORE_BLEND_OUT, cm);
+    const core = tWild < 1 ? outerHeight(x, z, r, he) : 0;
+    const outer = tWild > 0 ? lerp(core, wildHeight(x, z), tWild) : core;
+    h = lerp(h, outer, tOut);
+  }
   h = withPlots(x, z, h);
   h = withCastleRock(x, z, h, r);
   return withWorldEdge(x, z, h);

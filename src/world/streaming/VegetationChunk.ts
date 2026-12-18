@@ -57,7 +57,8 @@ const TREES: Record<BiomeId, BiomeTrees> = {
   cherry: { open: 0.12, patches: 0.8, species: [['cherry', 7.5], ['maple', 1.5], ['birch', 1]] },
   rivers: { open: 0.08, patches: 0.8, species: [['willow', 3.5], ['birch', 2.5], ['oak', 2.5], ['pine', 1.5]] },
   lakes: { open: 0.06, patches: 0.7, species: [['willow', 3], ['birch', 4], ['pine', 3]] },
-  coast: { open: 0.04, patches: 0.5, species: [['pine', 8], ['oak', 2]] },
+  coast: { open: 0.05, patches: 0.5, species: [['palm', 1]] },
+  jungle: { open: 0.55, patches: 1, species: [['jungle', 6], ['palm', 1.5]] },
   cloud: { open: 0.08, patches: 0.6, species: [['cherry', 4], ['pine', 6]] },
   ruins: { open: 0.06, patches: 0.6, species: [['oak', 5], ['maple', 3], ['birch', 2]] },
   moor: { open: 0.03, patches: 0.4, species: [['birch', 7], ['pine', 3]] },
@@ -101,7 +102,8 @@ export function placeChunkTrees(cx: number, cz: number, ctx: VegetationContext, 
         if (p && Math.abs(p.dx) < 76 && Math.abs(p.dz) < 76) continue;
       }
       const h = ctx.height(x, z);
-      if (h < 0.6 || h < CLOUD_LEVEL + 8) continue;
+      // Palmen stehen auch im Sand dicht am Wasser
+      if (h < (biome === 'coast' ? 0.2 : 0.6) || h < CLOUD_LEVEL + 8) continue;
       const hx = ctx.height(x + 1.5, z) - h;
       const hz = ctx.height(x, z + 1.5) - h;
       const ny = 1.5 / Math.sqrt(hx * hx + hz * hz + 2.25);
@@ -111,7 +113,7 @@ export function placeChunkTrees(cx: number, cz: number, ctx: VegetationContext, 
       const p = (bt.open * treeLine + bt.patches * m) * ctx.density;
       if (hash2(gi, gj, WORLD_SEED + 73) >= p) continue;
       let species = pickSpecies(bt.species, hash2(gi, gj, WORLD_SEED + 74));
-      if (h > 95 && species !== 'cherry') species = 'pine';
+      if (h > 95 && species !== 'cherry' && species !== 'palm' && species !== 'jungle') species = 'pine';
       out.push({
         x,
         y: h - 0.12,

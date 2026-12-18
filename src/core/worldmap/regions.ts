@@ -1,7 +1,7 @@
 // 144 Regionen der gemeinsamen Welt: je Landschaft (Sektor) 12 Gebiete in 4 Bändern vom Herzland bis zum Weltrand.
 // Lage, Namen und Freischalt-Reihenfolge folgen dem Welt-Seed; innen öffnen sich die Bänder zuerst.
 import { hash2 } from '../rng';
-import { BIOMES, HEART_RADIUS, WORLD_HALF, WORLD_SEED, edgeMetric, heartEdge, rimRadius, sectorPos, sectorWarp, type OuterBiome } from './WorldGen';
+import { BIOMES, CORE_HALF, HEART_RADIUS, WORLD_SEED, coreMetric, heartEdge, rimRadius, sectorPos, sectorWarp, type OuterBiome } from './WorldGen';
 
 /** Werkzeuge und Hilfen, die manche Regionen brauchen (Spec 15.7) */
 export type ToolId = 'bridge' | 'pass' | 'ferry' | 'glider' | 'hook' | 'lantern';
@@ -153,7 +153,8 @@ const BY_SECTOR: WorldRegion[][] = BIOMES.map((b) => REGIONS.filter((r) => r.bio
 /** Region an (x, z) in Weltkoordinaten; null im Herzland und hinter dem Weltrand */
 export function regionAt(x: number, z: number): WorldRegion | null {
   if (Math.hypot(x, z) < heartEdge(x, z)) return null;
-  if (edgeMetric(x, z) > WORLD_HALF - 60) return null;
+  // Regionen gibt es nur im Kernland; dahinter liegt freie Wildnis
+  if (coreMetric(x, z) > CORE_HALF - 60) return null;
   const list = BY_SECTOR[Math.floor(sectorPos(x, z))];
   let best = list[0];
   let bd = Infinity;

@@ -47,7 +47,8 @@ export function buildWaterChunkGeometry(cx: number, cz: number, origin: { x: num
       pos[v * 3 + 1] = WORLD_WATER_LEVEL;
       pos[v * 3 + 2] = gz0 + r * CELL - origin.z;
       nor[v * 3 + 1] = 1;
-      dep[v] = Math.max(0, WORLD_WATER_LEVEL - G[v]);
+      // mit Vorzeichen: an Land negativ – der Shader schneidet dort ab, die Uferlinie verläuft glatt statt in Zellstufen
+      dep[v] = WORLD_WATER_LEVEL - G[v];
     }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));

@@ -219,6 +219,7 @@ export class Clouds {
   readonly group = new Group();
   private readonly materials: ShaderMaterial[] = [];
   private readonly skyMat: ShaderMaterial;
+  private readonly deck: Mesh;
 
   constructor(env: EnvLike, seed: number, settings: QualitySettings) {
     this.group.name = 'clouds';
@@ -315,12 +316,13 @@ export class Clouds {
       fog: false,
     });
     this.materials.push(planeMat);
-    // eine Decke unter der ganzen Welt: sichtbar nur in der Schlucht und hinter dem Weltrand
+    // eine Decke unter der Welt (wandert mit der Kamera): sichtbar nur in Schluchten, Abgründen und hinter dem Weltrand
     const plane = new Mesh(new PlaneGeometry(20000, 20000, 1, 1), planeMat);
     plane.rotation.x = -Math.PI / 2;
     const o = homeOrigin();
     plane.position.set(-o.x, CLOUD_LEVEL - 4, -o.z);
     plane.name = 'cloud-sea';
+    this.deck = plane;
     plane.frustumCulled = false;
     this.group.add(plane);
   }
@@ -328,6 +330,9 @@ export class Clouds {
   /** Himmelswolken um die Kamera legen (lokale Koordinaten) */
   update(x: number, z: number): void {
     (this.skyMat.uniforms.uWrap.value as Vector4).set(x - SKY_WRAP / 2, z - SKY_WRAP / 2, SKY_WRAP, SKY_WRAP);
+    // die Wolkendecke unter der Welt reicht 10 km in jede Richtung – sie wandert mit
+    this.deck.position.x = x;
+    this.deck.position.z = z;
   }
 
   dispose(): void {

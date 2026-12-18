@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DataTexture, PerspectiveCamera, Vector3 } from 'three';
+import { DataTexture, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import { clockAt, EPOCH } from '../../src/core/clock';
 import { castlePlace, generateWorld, tileCenter, worldHeight } from '../../src/core/worldgen';
 import { CASTLE_FLAT } from '../../src/core/castlePlace';
@@ -9,7 +9,7 @@ import { Environment } from '../../src/world/env/Environment';
 import { CameraController } from '../../src/world/camera/CameraController';
 import { GroundPaint } from '../../src/world/terrain/GroundPaint';
 import { TERRAIN_HALF, Terrain, buildTerrainGeometry } from '../../src/world/terrain/Terrain';
-import { MOUNTAIN_INNER, Mountains, buildMountainGeometry } from '../../src/world/terrain/Mountains';
+import { MOUNTAIN_INNER, MOUNTAIN_OUTER, Mountains, buildMountainGeometry } from '../../src/world/terrain/Mountains';
 
 const DEG = Math.PI / 180;
 
@@ -271,13 +271,33 @@ describe('Gelände und Gebirge', () => {
 
   it('Ferngelände sinkt unter fein geladenen Blöcken tief ab statt dort Löcher zu lassen', () => {
     // an der Grenze zu den geladenen Blöcken entsteht so eine geschlossene Übergangswand, kein Spalt zum Wolkenmeer
-    const mask = { texture: new DataTexture(new Uint8Array(4), 1, 1), origin: { x: 0, z: 950 } };
+    const mask = { texture: new DataTexture(new Uint8Array(4), 1, 1), origin: { x: 0, z: 950 }, corner: new Vector2(-8192, -8192), span: 16384 };
     const mat = new Mountains(new Environment(), 7, 64, mask).material;
     expect(mat.defines.CHUNK_MASK).toBeDefined();
     expect(mat.uniforms.uChunkMask.value).toBe(mask.texture);
     expect(mat.vertexShader).toMatch(/texture2D\(uChunkMask/);
     expect(mat.vertexShader).toMatch(/MASK_SINK/);
     expect(mat.fragmentShader).not.toMatch(/discard/);
+  });
+
+  it('das Ferngelände wandert mit: neu um einen fernen Punkt aufgebaut, folgt es dort der Welt', () => {
+    const m = new Mountains(new Environment(), 7, 64);
+    expect(m.centre).toEqual({ x: 0, z: 0 });
+    m.recentre(120_000, -40_000);
+    expect(m.centre).toEqual({ x: 120_000, z: -40_000 });
+    const pos = m.mesh.geometry.getAttribute('position');
+    let far = 0;
+    for (let v = 0; v < pos.count; v += 29) {
+      const x = pos.getX(v);
+      const z = pos.getZ(v);
+      expect(Math.hypot(x - 120_000, z + 40_000)).toBeLessThan(MOUNTAIN_OUTER + 1);
+      // Float32-Koordinaten so weit draußen: auf ein paar Zentimeter genau
+      expect(Math.abs(pos.getY(v) - worldHeight(x, z, 7))).toBeLessThan(0.1);
+      far++;
+    }
+    expect(far).toBeGreaterThan(50);
+    expect(m.needsRecentre(120_000 + 500, -40_000)).toBe(false);
+    expect(m.needsRecentre(120_000 + 3000, -40_000)).toBe(true);
   });
 
   it('der Gebirgsring beginnt am Talrand und liegt unter dem Tal-Gelände', () => {

@@ -57,8 +57,35 @@ function emptyMeadow(game: Game, minDist: number): [number, number] {
 }
 
 describe('Baum-Modelle', () => {
-  it('kennt sechs Baumarten', () => {
-    expect([...TREE_SPECIES]).toEqual(['oak', 'pine', 'birch', 'cherry', 'maple', 'willow']);
+  it('kennt acht Baumarten, darunter Palme und Urwaldriese', () => {
+    expect([...TREE_SPECIES]).toEqual(['oak', 'pine', 'birch', 'cherry', 'maple', 'willow', 'palm', 'jungle']);
+  });
+
+  it('die Palme: schlanker, hoher Stamm, oben ein weit ausladender Wedelschopf', () => {
+    for (const seed of [1, 2, 3]) {
+      const m = buildTree('palm', seed, 0);
+      expect(m.trunkRadius).toBeLessThan(0.3);
+      expect(m.height).toBeGreaterThan(7);
+      expect(m.crown.y).toBeGreaterThan(m.height * 0.7);
+      const pos = m.geometry.getAttribute('position');
+      const leaf = m.geometry.getAttribute('aLeaf');
+      let reach = 0;
+      let lowLeaf = Infinity;
+      for (let k = 0; k < pos.count; k++) {
+        if (leaf.getX(k) <= 0) continue;
+        reach = Math.max(reach, Math.hypot(pos.getX(k) - m.crown.x, pos.getZ(k) - m.crown.z));
+        lowLeaf = Math.min(lowLeaf, pos.getY(k));
+      }
+      expect(reach).toBeGreaterThan(3.2);
+      expect(lowLeaf).toBeGreaterThan(m.height * 0.45);
+    }
+  });
+
+  it('der Urwaldriese überragt die Eiche mit breitem Schirm', () => {
+    const j = buildTree('jungle', 4, 0);
+    const o = buildTree('oak', 4, 0);
+    expect(j.height).toBeGreaterThan(o.height * 1.3);
+    expect(j.crownRadius).toBeGreaterThan(o.crownRadius);
   });
 
   it('jede Art steht als Modell aus Holz und Blättern auf dem Boden', () => {
@@ -191,8 +218,8 @@ describe('Baum-Modelle', () => {
     const [pineSummer] = seasonLeafColors('pine', summer);
     const [pineAutumn] = seasonLeafColors('pine', { spring: 0, autumn: 1 });
     expect(Math.abs(pineSummer.r - pineAutumn.r) + Math.abs(pineSummer.g - pineAutumn.g)).toBeLessThan(0.05);
-    expect(TREE_STYLE.pine.evergreen).toBe(true);
-    for (const sp of TREE_SPECIES) if (sp !== 'pine') expect(TREE_STYLE[sp].evergreen, sp).toBe(false);
+    const evergreen = ['pine', 'palm', 'jungle'];
+    for (const sp of TREE_SPECIES) expect(TREE_STYLE[sp].evergreen, sp).toBe(evergreen.includes(sp));
   });
 });
 

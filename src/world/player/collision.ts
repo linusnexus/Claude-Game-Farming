@@ -5,7 +5,7 @@
  */
 import type { Game } from '../../core/game';
 import { CLOUD_LEVEL, GRID, HALF, TILE, TileKind, WATER_LEVEL, homeOrigin, inGrid, regionIdAt, riverInfo } from '../../core/worldgen';
-import { WORLD_HALF, edgeMetric } from '../../core/worldmap/WorldGen';
+import { WORLD_BORDER, edgeMetric } from '../../core/worldmap/WorldGen';
 import { footprint, isBridgeTile } from '../../core/placement';
 import { BUILDINGS } from '../../data/buildings';
 import { PLOT, plazaObstacles, tierFor } from '../buildings/BuildingFactory';
@@ -189,10 +189,10 @@ export class VillageGround implements GroundQuery {
     return best;
   }
 
-  /** Abgrund unter dem Wolkenmeer, tiefes Wasser, der Dorffluss vor dem Raster, Felswände und der Weltrand */
+  /** Abgrund unter dem Wolkenmeer, tiefes Wasser, der Dorffluss vor dem Raster, Felswände und die Grenze im Meer am Weltrand */
   private worldBlocked(x: number, z: number): boolean {
     const o = this.origin;
-    if (edgeMetric(x + o.x, z + o.z) > WORLD_HALF - 140) return true;
+    if (edgeMetric(x + o.x, z + o.z) > WORLD_BORDER) return true;
     const h = this.heights.at(x, z);
     if (h < CLOUD_LEVEL + 6 || h < WATER_LEVEL - MAX_WADE) return true;
     const river = riverInfo(x, z, this.game.map.seed);

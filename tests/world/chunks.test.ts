@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHUNK, CHUNKS_PER_SIDE, WORLD_HALF, worldHeightAt } from '../../src/core/worldmap/WorldGen';
+import { CHUNK, CHUNKS_PER_SIDE, WORLD_HALF, WORLD_SHORE, edgeMetric, worldHeightAt } from '../../src/core/worldmap/WorldGen';
 import { REGIONS } from '../../src/core/worldmap/regions';
 import { VILLAGE_OUTER, castlePlace, homeOrigin, valleyEdgeDistance, worldHeight } from '../../src/core/worldgen';
 import { castleCovers } from '../../src/world/scenery/Castle';
@@ -258,6 +258,33 @@ describe('VegetationChunk', () => {
     }
   });
 
+  it('am Weltrand: Palmen auf dem Strand, dahinter dichter Dschungel', () => {
+    let palms = 0;
+    let beachOther = 0;
+    let jungle = 0;
+    let jungleOther = 0;
+    for (const gz of [-2600, 0, 3100]) {
+      for (const gx of [WORLD_SHORE - 60, WORLD_SHORE - 600]) {
+        const [cx, cz] = chunkAt(gx, gz);
+        for (const t of placeChunkTrees(cx, cz, ctx)) {
+          const e = WORLD_SHORE - edgeMetric(t.x + origin.x, t.z + origin.z);
+          if (e < 0) throw new Error('Baum im Meer');
+          if (e < 110) {
+            if (t.species === 'palm') palms++;
+            else beachOther++;
+          } else if (e > 300 && e < 1100) {
+            if (t.species === 'jungle' || t.species === 'palm') jungle++;
+            else jungleOther++;
+          }
+        }
+      }
+    }
+    expect(palms).toBeGreaterThan(8);
+    expect(beachOther).toBe(0);
+    expect(jungle).toBeGreaterThan(400);
+    expect(jungleOther).toBe(0);
+  });
+
   it('der Mischwald ist dichter als die Blumenwiese', () => {
     let forest = 0;
     let meadow = 0;
@@ -274,6 +301,27 @@ describe('VegetationChunk', () => {
 });
 
 describe('WaterChunk', () => {
+  it('am Strand trägt die Wasserfläche die Tiefe mit Vorzeichen: an Land negativ, so schneidet der Shader eine glatte Uferlinie', () => {
+    let below = 0;
+    let above = 0;
+    for (const gz of [-1500, 200, 2700]) {
+      const cx = Math.floor((WORLD_SHORE + WORLD_HALF) / CHUNK);
+      const cz = Math.floor((gz + WORLD_HALF) / CHUNK);
+      const g = buildWaterChunkGeometry(cx, cz, origin);
+      expect(g).not.toBeNull();
+      const dep = g!.getAttribute('aDepth');
+      const pos = g!.getAttribute('position');
+      for (let k = 0; k < dep.count; k++) {
+        const d = dep.getX(k);
+        expect(d).toBeCloseTo(-worldHeightAt(pos.getX(k) + origin.x, pos.getZ(k) + origin.z), 3);
+        if (d < 0) above++;
+        else below++;
+      }
+    }
+    expect(above).toBeGreaterThan(0);
+    expect(below).toBeGreaterThan(0);
+  });
+
   it('Seen der Welt bekommen Wasser auf Höhe 0, die Wolkenschlucht am Dorf nicht', () => {
     // der Schlosssee östlich des Plateaus
     const cx = Math.floor((560 + WORLD_HALF) / CHUNK);
@@ -297,5 +345,42 @@ describe('WaterChunk', () => {
         expect(valleyEdgeDistance(lx, lz) + 8, `${lx}, ${lz}`).toBeGreaterThanOrEqual(VILLAGE_OUTER);
       }
     }
+  });
+});
+
+describe('Maske der geladenen Blöcke als Fenster um die Figur', () => {
+  it('weit draußen in der Wildnis: Fenster folgt, der Block unter der Figur ist markiert', async () => {
+    const { WorldStreaming, MASK_CHUNKS } = await import('../../src/world/streaming/WorldStreaming');
+    const { Environment } = await import('../../src/world/env/Environment');
+    const { QUALITY } = await import('../../src/world/quality');
+    const ws = new WorldStreaming({
+      env: new Environment(),
+      quality: { ...QUALITY.low, streamRadius: 2 },
+      seed: SEED,
+      origin,
+      height: localHeight,
+      skipTrees: () => true,
+      trees: null,
+      water: false,
+      now: () => 0,
+    });
+    const gx = 150_123;
+    const gz = -80_456;
+    for (let k = 0; k < 5; k++) ws.update(gx - origin.x, gz - origin.z);
+    expect(ws.pending).toBe(0);
+    const c = ws.maskCorner;
+    const span = MASK_CHUNKS * CHUNK;
+    expect(gx).toBeGreaterThan(c.x + span * 0.25);
+    expect(gx).toBeLessThan(c.x + span * 0.75);
+    expect(gz).toBeGreaterThan(c.y + span * 0.25);
+    expect(gz).toBeLessThan(c.y + span * 0.75);
+    const i = Math.floor((gx - c.x) / CHUNK);
+    const j = Math.floor((gz - c.y) / CHUNK);
+    const data = ws.mask.image.data as Uint8Array;
+    expect(ws.mask.image.width).toBe(MASK_CHUNKS);
+    expect(data[j * MASK_CHUNKS + i]).toBe(255);
+    // weit weg vom Fenster nichts
+    expect(data[0]).toBe(0);
+    ws.dispose();
   });
 });

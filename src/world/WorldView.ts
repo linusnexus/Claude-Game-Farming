@@ -28,7 +28,8 @@ import { BuildingLayer } from './buildings/BuildingLayer';
 import { VillagerLayer } from './characters/VillagerLayer';
 import { Bridge } from './terrain/Bridge';
 import { Castle, castleCovers, castleSite } from './scenery/Castle';
-import { WorldStreaming } from './streaming/WorldStreaming';
+import { MASK_CHUNKS, WorldStreaming } from './streaming/WorldStreaming';
+import { CHUNK } from '../core/worldmap/WorldGen';
 import { InputSource, type InputState } from './input/InputState';
 import { FollowCamera } from './camera/FollowCamera';
 import { PlayerController } from './player/PlayerController';
@@ -485,7 +486,7 @@ export class WorldView {
       trees: this.forest,
       water: true,
     });
-    this.mountains = new Mountains(this.env, seed, s.mountainSegments, { texture: this.streaming.mask, origin });
+    this.mountains = new Mountains(this.env, seed, s.mountainSegments, { texture: this.streaming.mask, origin, corner: this.streaming.maskCorner, span: MASK_CHUNKS * CHUNK });
     this.scene.add(this.streaming.group, this.mountains.mesh);
     // Gebäude, Baustellen, Feldpflanzen
     this.buildings = new BuildingLayer(this.env, this.game, s);
@@ -800,6 +801,10 @@ export class WorldView {
     // große Welt um die Figur (bzw. um den Blickpunkt der freien Kamera) nachladen
     const focusPos = this.mode === 'play' && this.control === 'player' ? this.player.position : this.cam.target;
     this.streaming?.update(focusPos.x, focusPos.z);
+    if (this.mountains?.needsRecentre(focusPos.x, focusPos.z)) {
+      // auf ein 512-u-Raster, damit kleine Schritte nicht ständig neu bauen
+      this.mountains.recentre(Math.round(focusPos.x / 512) * 512, Math.round(focusPos.z / 512) * 512);
+    }
     this.clouds?.update(this.camera.position.x, this.camera.position.z);
     this.sky.update(this.env, this.camera.position, this.clock.dayFraction);
     if (this.post) {

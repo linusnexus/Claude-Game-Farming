@@ -57,5 +57,9 @@ describe('Wolken über der großen Welt', () => {
     expect(w.x + w.z / 2).toBeCloseTo(3000);
     expect(w.y + w.w / 2).toBeCloseTo(-2000);
     expect(wrapOf('peak-clouds').z).toBeGreaterThan(20000);
+    // die Wolkendecke unter der Welt liegt unter der Kamera
+    const deck = clouds.group.getObjectByName('cloud-sea')!;
+    expect(deck.position.x).toBeCloseTo(3000);
+    expect(deck.position.z).toBeCloseTo(-2000);
   });
 });

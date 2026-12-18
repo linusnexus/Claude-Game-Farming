@@ -190,6 +190,30 @@ vec3 groundAlbedo(vec3 wp, vec3 n, out float rockOut) {
   forestCol = mix(forestCol, RGB(168, 92, 44), uAutumn * 0.4 * step(0.6, nz3.r));
   col = mix(col, forestCol, forest * 0.9);
 
+  // Sandstrand: flacher, ganz niedriger Boden außerhalb der Täler (Meeresküste, Seeufer, Grund im Flachwasser)
+  float beach = outside * (1.0 - smoothstep(0.55, 1.0, hgt + (mid - 0.5) * 0.3 + (fine - 0.5) * 0.08)) * (1.0 - smoothstep(0.2, 0.45, slope));
+  if (beach > 0.001) {
+    // heller Korallensand: vom Wind gekämmte Rippeln, einzelne Körner und Muschelsplitter, nasser Saum am Wasser
+    vec4 grain = noise4(xz * 1.9);
+    vec4 grain2 = noise4(xz * 5.3);
+    float warp = (nz2.b - 0.5) * 9.0 + (fine - 0.5) * 2.0;
+    float ripple = sin(dot(xz, vec2(0.83, 0.56)) * 3.1 + warp) * 0.5 + 0.5;
+    ripple = smoothstep(0.15, 0.95, ripple) * (1.0 - smoothstep(30.0, 90.0, camDist));
+    vec3 sandCol = mix(RGB(238, 216, 166), RGB(252, 238, 200), nz3.r * 0.6 + grain.g * 0.4);
+    sandCol *= 0.9 + 0.12 * ripple + 0.06 * (grain2.a - 0.5);
+    float speck = step(0.86, grain2.r) * (1.0 - smoothstep(18.0, 45.0, camDist));
+    sandCol = mix(sandCol, mix(RGB(176, 150, 112), RGB(255, 246, 236), step(0.5, grain2.b)), speck * 0.55);
+    float shells = step(0.965, grain.b) * (1.0 - smoothstep(25.0, 60.0, camDist));
+    sandCol = mix(sandCol, RGB(255, 226, 214), shells * 0.8);
+    float wet = 1.0 - smoothstep(0.05, 0.32, hgt + (grain.r - 0.5) * 0.12);
+    sandCol = mix(sandCol, RGB(184, 160, 116), wet * 0.75);
+    col = mix(col, sandCol, beach);
+  }
+
+  // Meeresgrund unter tiefem Wasser: blau, damit das Meer in der Ferne (ohne Wasserfläche) bis zum Horizont reicht
+  float ocean = outside * smoothstep(-2.5, -6.0, hgt) * (1.0 - smoothstep(-22.0, -27.0, hgt));
+  col = mix(col, mix(RGB(26, 96, 160), RGB(18, 64, 128), smoothstep(-6.0, -12.0, hgt)), ocean);
+
   // Bemalung mit ausgefransten Rändern: Wege/Sand, Ackerboden, Kies/Pflaster
   float pathAmt = smoothstep(0.3, 0.7, paint.r + (nz2.r - 0.5) * 0.5 + (fine - 0.5) * 0.15);
   // Sand und Wege nur auf flachem Boden, nicht an Klippen
@@ -234,6 +258,9 @@ varying vec3 vWorldNormal;
 // An der Grenze entsteht so eine schräge Übergangswand – kein Spalt, durch den man das Wolkenmeer sähe.
 uniform sampler2D uChunkMask;
 uniform vec2 uWorldOrigin;
+// Weltkoordinaten der Fenster-Ecke (wandert mit der Figur) und Kantenlänge des Fensters
+uniform vec2 uMaskCorner;
+uniform float uMaskSpan;
 #define MASK_SINK 240.0
 #endif
 void main() {
@@ -241,7 +268,7 @@ void main() {
   #include <defaultnormal_vertex>
   #include <begin_vertex>
   #ifdef CHUNK_MASK
-  vec2 gw = ((modelMatrix * vec4(transformed, 1.0)).xz + uWorldOrigin + 4096.0) / 8192.0;
+  vec2 gw = ((modelMatrix * vec4(transformed, 1.0)).xz + uWorldOrigin - uMaskCorner) / uMaskSpan;
   if (gw.x > 0.0 && gw.y > 0.0 && gw.x < 1.0 && gw.y < 1.0) transformed.y -= MASK_SINK * step(0.5, texture2D(uChunkMask, gw).r);
   #endif
   #include <project_vertex>
@@ -287,10 +314,14 @@ void main() {
 }
 `;
 
-/** Maske der fein geladenen Blöcke (32 × 32 über die Welt) und Lage des Dorf-Ursprungs in der Welt */
+/** Maske der fein geladenen Blöcke (Fenster um die Figur) und Lage des Dorf-Ursprungs in der Welt */
 export interface ChunkMask {
   texture: Texture;
   origin: { x: number; z: number };
+  /** Weltkoordinaten der Fenster-Ecke (wird beim Wandern verschoben) */
+  corner: Vector2;
+  /** Kantenlänge des Fensters in Welteinheiten */
+  span: number;
 }
 
 /** Boden-Material; `seed` bestimmt, wo die Burgwiese liegt; mit `mask` taucht es unter geladenen Blöcken ab (Ferngelände) */
@@ -301,7 +332,7 @@ export function createGroundMaterial(env: EnvLike, paint: Texture | null, seed: 
       uPaint: { value: paint },
       uPaintOn: { value: paint ? 1 : 0 },
       uCastle: { value: new Vector4(castle.x, castle.z, CASTLE_FLAT + 2, 34) },
-      ...(mask ? { uChunkMask: { value: mask.texture }, uWorldOrigin: { value: new Vector2(mask.origin.x, mask.origin.z) } } : {}),
+      ...(mask ? { uChunkMask: { value: mask.texture }, uWorldOrigin: { value: new Vector2(mask.origin.x, mask.origin.z) }, uMaskCorner: { value: mask.corner }, uMaskSpan: { value: mask.span } } : {}),
     }),
     defines: mask ? { CHUNK_MASK: '' } : {},
     vertexShader: VERTEX,

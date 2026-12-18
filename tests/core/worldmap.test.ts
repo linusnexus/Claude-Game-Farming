@@ -3,12 +3,15 @@ import {
   BIOMES,
   CASTLE_TOP,
   CHUNK,
+  CORE_HALF,
   HEART_RADIUS,
-  WORLD_CLOUD_LEVEL,
   WORLD_HALF,
   WORLD_SEED,
   WORLD_SIZE,
+  WORLD_BORDER,
+  WORLD_SHORE,
   biomeAt,
+  edgeMetric,
   worldHeightAt,
 } from '../../src/core/worldmap/WorldGen';
 import { HOME_PLOT, PLOT_COUNT, PLOT_RINGS, nearestPlot, plotOrigin } from '../../src/core/worldmap/plots';
@@ -17,17 +20,21 @@ import { CASTLE_FLAT, MEADOW_DROP } from '../../src/core/castlePlace';
 import { castlePlace, generateWorld, worldHeight } from '../../src/core/worldgen';
 
 describe('Große Welt: Maße und Seed', () => {
-  it('8192 × 8192 u in Blöcken zu 256 u, fester Welt-Seed', () => {
-    expect(WORLD_SIZE).toBe(8192);
-    expect(WORLD_HALF).toBe(4096);
+  it('819 200 × 819 200 u (100 × das Kernland) in Blöcken zu 256 u, fester Welt-Seed', () => {
+    expect(WORLD_SIZE).toBe(819200);
+    expect(WORLD_HALF).toBe(409600);
+    expect(CORE_HALF).toBe(4096);
     expect(CHUNK).toBe(256);
     expect(WORLD_SIZE % CHUNK).toBe(0);
     expect(Number.isInteger(WORLD_SEED)).toBe(true);
   });
 
   it('Höhen sind deterministisch, endlich und in vernünftigen Grenzen', () => {
-    for (let x = -WORLD_HALF; x <= WORLD_HALF; x += 509)
-      for (let z = -WORLD_HALF; z <= WORLD_HALF; z += 491) {
+    const xs: number[] = [];
+    for (let x = -CORE_HALF - 2000; x <= CORE_HALF + 2000; x += 509) xs.push(x);
+    for (let x = -WORLD_HALF; x <= WORLD_HALF; x += 25609) xs.push(x);
+    for (const x of xs)
+      for (const z of xs) {
         const h = worldHeightAt(x, z);
         expect(Number.isFinite(h)).toBe(true);
         expect(worldHeightAt(x, z)).toBe(h);
@@ -37,8 +44,12 @@ describe('Große Welt: Maße und Seed', () => {
   });
 
   it('ohne Sprünge: im Abstand 0,1 u nie mehr als 1,2 u Höhenunterschied (Klippen ja, Stufen nein)', () => {
-    for (let z = -WORLD_HALF + 37; z < WORLD_HALF; z += 397)
-      for (let x = -WORLD_HALF; x < WORLD_HALF; x += 1.7) {
+    const rows: number[] = [];
+    for (let z = -CORE_HALF - 1500 + 37; z < CORE_HALF + 1500; z += 397) rows.push(z);
+    // Wildnis und weit draußen
+    rows.push(-151_233, 87_411, 260_007);
+    for (const z of rows)
+      for (let x = (Math.abs(z) > 10000 ? z * 0.37 : -CORE_HALF - 1500); x < (Math.abs(z) > 10000 ? z * 0.37 + 9000 : CORE_HALF + 1500); x += 1.7) {
         const d = Math.abs(worldHeightAt(x + 0.1, z) - worldHeightAt(x, z));
         expect(d, `x ${x.toFixed(1)} z ${z}`).toBeLessThan(1.2);
       }
@@ -128,17 +139,17 @@ describe('Landschaften und Regionen', () => {
     // in der Mitte und hinter dem Weltrand liegt keine Region
     expect(regionAt(0, 0)).toBeNull();
     expect(regionAt(plotOrigin(HOME_PLOT).x, plotOrigin(HOME_PLOT).z)).toBeNull();
-    expect(regionAt(WORLD_HALF + 300, 0)).toBeNull();
+    expect(regionAt(CORE_HALF + 900, 0)).toBeNull();
   });
 
   it('jede Region ist über die Freischalt-Reihenfolge erreichbar', () => {
     const step = 32;
-    const n = WORLD_SIZE / step;
+    const n = (2 * CORE_HALF) / step;
     const grid: (number | -1 | -2)[] = [];
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
-        const x = -WORLD_HALF + (i + 0.5) * step;
-        const z = -WORLD_HALF + (j + 0.5) * step;
+        const x = -CORE_HALF + (i + 0.5) * step;
+        const z = -CORE_HALF + (j + 0.5) * step;
         const r = regionAt(x, z);
         // -1: Herzland (Schlossstadt und Grundstücke), -2: hinter dem Rand
         grid.push(r ? r.order : Math.hypot(x, z) < HEART_RADIUS + 600 ? -1 : -2);
@@ -166,6 +177,47 @@ describe('Landschaften und Regionen', () => {
       const earlier = [...(adj.get(r.order) ?? [])].some((o) => o < r.order);
       expect(touchesHeart.has(r.order) || earlier, `${r.id} ${r.name}`).toBe(true);
     }
+  });
+});
+
+describe('Wildnis hinter dem Kernland', () => {
+  it('alle 12 Landschaften kommen auch draußen vor, verteilt in großen Zellen', () => {
+    const seen = new Map<string, number>();
+    for (let x = -300_000; x <= 300_000; x += 2_900)
+      for (let z = -300_000; z <= 300_000; z += 37_000) {
+        if (Math.max(Math.abs(x), Math.abs(z)) < CORE_HALF + 2000) continue;
+        const b = biomeAt(x, z);
+        seen.set(b, (seen.get(b) ?? 0) + 1);
+      }
+    for (const b of BIOMES) expect(seen.get(b) ?? 0, b).toBeGreaterThan(5);
+    expect(seen.has('heart')).toBe(false);
+    // Zellen sind groß: benachbarte Punkte im Abstand 200 u haben meist dieselbe Landschaft
+    let same = 0;
+    for (let k = 0; k < 400; k++) if (biomeAt(20_000 + k * 731, -50_000) === biomeAt(20_000 + k * 731 + 200, -50_000)) same++;
+    expect(same).toBeGreaterThan(360);
+  });
+
+  it('draußen liegen keine Regionen (Wildnis), Wasser und Land wechseln sich ab', () => {
+    expect(regionAt(30_000, 12_000)).toBeNull();
+    let wet = 0;
+    let land = 0;
+    for (let x = 20_000; x < 120_000; x += 997) {
+      const h = worldHeightAt(x, 44_444);
+      if (h < 0) wet++;
+      else land++;
+    }
+    expect(land).toBeGreaterThan(wet);
+    expect(land).toBeGreaterThan(50);
+  });
+});
+
+describe('Hügeliges Herzland', () => {
+  it('rund ums Dorf ragen Hügel über 30 u, der Talgrund bleibt flach', () => {
+    const home = plotOrigin(HOME_PLOT);
+    let hi = -Infinity;
+    for (let a = 0; a < 64; a++)
+      for (const r of [400, 520, 650]) hi = Math.max(hi, worldHeightAt(home.x + Math.cos(a) * r, home.z + Math.sin(a) * r));
+    expect(hi).toBeGreaterThan(30);
   });
 });
 
@@ -209,9 +261,40 @@ describe('Dorf auf dem Heim-Grundstück', () => {
     expect(worldHeight(p.x, p.z, seed)).toBeCloseTo(CASTLE_TOP - MEADOW_DROP, 1);
   });
 
-  it('hinter dem Weltrand: tiefer Abgrund unter dem Wolkenmeer', () => {
-    expect(worldHeightAt(WORLD_HALF + 80, 300)).toBeLessThan(WORLD_CLOUD_LEVEL);
-    expect(worldHeightAt(-WORLD_HALF - 80, -900)).toBeLessThan(WORLD_CLOUD_LEVEL);
-    expect(worldHeightAt(1200, WORLD_HALF + 80)).toBeLessThan(WORLD_CLOUD_LEVEL);
+  it('am Weltrand: Sandstrand, flaches Meer zum Hineinwaten, dahinter tiefes Meer statt Abgrund', () => {
+    // vier Richtungen, je ein Strahl von innen nach außen; e = Abstand zum Weltrand
+    const rays: [number, number, number][] = [[1, 0, 300], [-1, 0, -900], [0, 1, 1200], [0, -1, 4000]];
+    for (const [dx, dz, side] of rays) {
+      const at = (r: number) => ({ x: dx * r + (dz !== 0 ? side : 0), z: dz * r + (dx !== 0 ? side : 0) });
+      let beach = 0, shelf = 0, deep = 0, beachN = 0, shelfN = 0, deepN = 0;
+      for (let r = WORLD_HALF - 900; r < WORLD_HALF + 200; r += 4) {
+        const p = at(r);
+        const em = edgeMetric(p.x, p.z);
+        const h = worldHeightAt(p.x, p.z);
+        if (em < WORLD_SHORE - 30 && em > WORLD_SHORE - 105) {
+          beachN++;
+          if (h > 0.05 && h < 4) beach++;
+          expect(biomeAt(p.x, p.z)).toBe('coast');
+        } else if (em > WORLD_SHORE + 8 && em < WORLD_BORDER) {
+          shelfN++;
+          if (h < 0 && h > -0.45) shelf++;
+        } else if (em > WORLD_HALF - 60) {
+          deepN++;
+          if (h < -5 && h > -20) deep++;
+        }
+      }
+      expect(beachN).toBeGreaterThan(10);
+      expect(shelfN).toBeGreaterThan(5);
+      expect(deepN).toBeGreaterThan(10);
+      expect(beach / beachN).toBeGreaterThan(0.95);
+      expect(shelf / shelfN).toBeGreaterThan(0.95);
+      expect(deep).toBe(deepN);
+    }
+    expect(WORLD_BORDER - WORLD_SHORE).toBeGreaterThan(40);
+    // hinter dem Strand ein Dschungelgürtel rings um die Welt
+    for (const [x, z] of [[WORLD_SHORE - 600, 500], [-WORLD_SHORE + 900, -7000], [3000, WORLD_SHORE - 400]]) {
+      expect(biomeAt(x, z)).toBe('jungle');
+      expect(worldHeightAt(x, z)).toBeGreaterThan(1);
+    }
   });
 });

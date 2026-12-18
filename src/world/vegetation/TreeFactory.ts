@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry
 import { clamp, lerp, mulberry32 } from '../../core/rng';
 import { ENV_PARS, envUniforms, FOCUS_LIB, TOON_LIB, type EnvLike } from '../materials/toon';
 
-export const TREE_SPECIES = ['oak', 'pine', 'birch', 'cherry', 'maple', 'willow'] as const;
+export const TREE_SPECIES = ['oak', 'pine', 'birch', 'cherry', 'maple', 'willow', 'palm', 'jungle'] as const;
 export type TreeSpecies = (typeof TREE_SPECIES)[number];
 
 /** Unbekannte Arten (z. B. aus neueren Inhalten) werden als Eiche gezeigt */
@@ -90,6 +90,26 @@ export const TREE_STYLE: Record<TreeSpecies, TreeStyle> = {
     autumn: [0xb8a032, 0xe6d25a, 0x9c7a26],
     birchBark: false,
     moss: 0.9,
+  },
+  palm: {
+    evergreen: true,
+    bark: 0xa08060,
+    barkDark: 0x6a5038,
+    summer: [0x3a8a3a, 0x86c84c, 0xb4dc5a],
+    spring: [0x3a8a3a, 0x86c84c, 0xb4dc5a],
+    autumn: [0x3a8a3a, 0x86c84c, 0xb4dc5a],
+    birchBark: false,
+    moss: 0,
+  },
+  jungle: {
+    evergreen: true,
+    bark: 0x6e5c48,
+    barkDark: 0x3e3226,
+    summer: [0x1c6630, 0x3c9a3c, 0x78c24a],
+    spring: [0x1c6630, 0x3c9a3c, 0x78c24a],
+    autumn: [0x1c6630, 0x3c9a3c, 0x78c24a],
+    birchBark: false,
+    moss: 1,
   },
 };
 
@@ -387,11 +407,14 @@ interface CrownSpec {
   cards: number;
 }
 
-const CROWNS: Record<Exclude<TreeSpecies, 'pine'>, CrownSpec> = {
+type Broadleaf = Exclude<TreeSpecies, 'pine' | 'palm'>;
+
+const CROWNS: Record<Broadleaf, CrownSpec> = {
   oak: { trunkH: 2.8, trunkR: 0.46, lean: 0.1, wobble: 0.14, crownY: 5.9, crown: [3.3, 2.5, 3.3], clusters: 9, clusterR: [1.35, 1.85], flat: 0.88, shell: 0.6, roots: 0.55, leader: 0.35, cards: 9 },
   maple: { trunkH: 2.6, trunkR: 0.37, lean: 0.08, wobble: 0.1, crownY: 5.7, crown: [2.7, 2.8, 2.7], clusters: 9, clusterR: [1.2, 1.6], flat: 0.92, shell: 0.58, roots: 0.4, leader: 0.5, cards: 10 },
   birch: { trunkH: 3.6, trunkR: 0.24, lean: 0.22, wobble: 0.08, crownY: 6.6, crown: [1.9, 2.8, 1.9], clusters: 10, clusterR: [0.85, 1.2], flat: 1, shell: 0.62, roots: 0.25, leader: 0.85, cards: 12 },
   cherry: { trunkH: 1.9, trunkR: 0.33, lean: 0.16, wobble: 0.22, crownY: 4.3, crown: [3.3, 1.8, 3.3], clusters: 9, clusterR: [1.15, 1.55], flat: 0.8, shell: 0.62, roots: 0.4, leader: 0.2, cards: 10 },
+  jungle: { trunkH: 6.4, trunkR: 0.56, lean: 0.06, wobble: 0.22, crownY: 11, crown: [4.6, 2.2, 4.6], clusters: 11, clusterR: [1.5, 2.1], flat: 0.7, shell: 0.66, roots: 0.95, leader: 0.3, cards: 8 },
   willow: { trunkH: 2.3, trunkR: 0.44, lean: 0.12, wobble: 0.16, crownY: 5.0, crown: [2.9, 1.5, 2.9], clusters: 6, clusterR: [1.2, 1.6], flat: 0.75, shell: 0.55, roots: 0.5, leader: 0.2, cards: 8 },
 };
 
@@ -408,7 +431,7 @@ function onPath(pts: Vector3[], y: number): Vector3 {
   return pts[pts.length - 1].clone();
 }
 
-function buildBroadleaf(b: Builder, sp: Exclude<TreeSpecies, 'pine'>, rand: () => number, lod: 0 | 1): void {
+function buildBroadleaf(b: Builder, sp: Broadleaf, rand: () => number, lod: 0 | 1): void {
   const spec = CROWNS[sp];
   const lean = new Vector3((rand() - 0.5) * 2 * spec.lean, 0, (rand() - 0.5) * 2 * spec.lean);
   // Stamm
@@ -544,6 +567,78 @@ function buildPine(b: Builder, rand: () => number, lod: 0 | 1): void {
   }
 }
 
+/** Palmwedel: gefiederte, in der Mitte geknickte Blattbahn, die vom Schopf aufsteigt und weit überhängt */
+function frond(b: Builder, top: Vector3, dir: Vector3, len: number, leafVal: number, rand: () => number, segs: number): void {
+  const side = new Vector3().crossVectors(UP, dir).normalize();
+  const rise = 0.4 + rand() * 0.15;
+  const droop = 0.75 + rand() * 0.2;
+  const spine = new Vector3();
+  const q = new Vector3();
+  const axis = new Vector3();
+  let prev: [number, number, number] | null = null;
+  for (let k = 0; k <= segs; k++) {
+    const f = k / segs;
+    spine.copy(top).addScaledVector(dir, len * f);
+    spine.y += len * (rise * f - droop * f * f);
+    // Fiederblätter: breit in der Mitte, gezackt, zur Spitze schmal
+    const w = (0.12 + 0.62 * Math.sin(Math.PI * Math.pow(f, 0.75))) * (k % 2 === 0 ? 1 : 0.68) * (k === segs ? 0.1 : 1);
+    axis.copy(spine).y -= 0.6;
+    const c = b.add(q.copy(spine).setY(spine.y + 0.06 * (1 - f)), b.leafNormal(spine, axis), leafVal);
+    q.copy(spine).addScaledVector(side, -w);
+    q.y -= w * 0.28;
+    const l = b.add(q, b.leafNormal(q, axis), leafVal);
+    q.copy(spine).addScaledVector(side, w);
+    q.y -= w * 0.28;
+    const r = b.add(q, b.leafNormal(q, axis), leafVal);
+    if (prev) {
+      const [pl, pc, pr] = prev;
+      b.tri(pl, pc, c);
+      b.tri(pl, c, l);
+      b.tri(pc, pr, r);
+      b.tri(pc, r, c);
+    }
+    prev = [l, c, r];
+  }
+}
+
+function buildPalm(b: Builder, rand: () => number, lod: 0 | 1): void {
+  const H = 8.2 + rand() * 2.2;
+  const a = rand() * Math.PI * 2;
+  const bend = 0.9 + rand() * 1.4;
+  const lx = Math.cos(a);
+  const lz = Math.sin(a);
+  // geschwungener, geringelter Stamm
+  const n = lod === 0 ? 14 : 3;
+  const pts: Vector3[] = [];
+  const radii: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const f = k / (n - 1);
+    const off = bend * Math.pow(f, 1.7);
+    pts.push(new Vector3(lx * off, -0.4 + f * (H + 0.4), lz * off));
+    radii.push((0.27 - 0.1 * f) * (lod === 0 && k % 2 === 1 ? 0.9 : 1) * (k === 0 ? 1.2 : 1));
+  }
+  tube(b, pts, radii, lod === 0 ? 7 : 5, { flare: lod === 0 ? 0.25 : 0, lobes: 5, phase: rand() * 6 });
+  const top = pts[n - 1];
+  b.crown.copy(top);
+  // Kokosnüsse unter dem Schopf
+  if (lod === 0) {
+    for (let k = 0; k < 3; k++) {
+      const ca = a + (k / 3) * Math.PI * 2 + rand() * 0.5;
+      const c = new Vector3(top.x + Math.cos(ca) * 0.24, top.y - 0.28, top.z + Math.sin(ca) * 0.24);
+      tube(b, [c.clone().setY(c.y - 0.16), c.clone().setY(c.y + 0.12)], [0.15, 0.13], 5);
+    }
+  }
+  // Wedel rundum, dazu ein kleiner Schopf, der die Ansätze verdeckt
+  const count = lod === 0 ? 10 : 6;
+  const a0 = rand() * Math.PI * 2;
+  for (let k = 0; k < count; k++) {
+    const fa = a0 + (k / count) * Math.PI * 2 + (rand() - 0.5) * 0.35;
+    const dir = new Vector3(Math.cos(fa), 0, Math.sin(fa));
+    frond(b, top, dir, 3.6 + rand() * 1.0, 0.5 + 0.5 * rand(), rand, lod === 0 ? 9 : 3);
+  }
+  blob(b, top.clone().setY(top.y + 0.1), new Vector3(0.5, 0.35, 0.5), 0.75, rand, 0, 0);
+}
+
 export interface TreeModel {
   geometry: BufferGeometry;
   /** Höhe über dem Fuß (Einheiten bei Maßstab 1) */
@@ -564,6 +659,7 @@ export function buildTree(species: string, seed: number, lod: 0 | 1): TreeModel 
   const rand = mulberry32((Math.imul(seed | 0, 7919) + TREE_SPECIES.indexOf(sp) * 104729 + lod * 15485863) >>> 0);
   const b = new Builder();
   if (sp === 'pine') buildPine(b, rand, lod);
+  else if (sp === 'palm') buildPalm(b, rand, lod);
   else buildBroadleaf(b, sp, rand, lod);
   const geometry = finish(b, false);
   const pos = geometry.getAttribute('position');
@@ -579,7 +675,7 @@ export function buildTree(species: string, seed: number, lod: 0 | 1): TreeModel 
     height: maxY,
     crown: b.crown.clone(),
     crownRadius: crownRadius * 0.85,
-    trunkRadius: sp === 'pine' ? 0.36 : CROWNS[sp].trunkR,
+    trunkRadius: sp === 'pine' ? 0.36 : sp === 'palm' ? 0.27 : CROWNS[sp].trunkR,
   };
 }
 

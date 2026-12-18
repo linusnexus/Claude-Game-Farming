@@ -320,7 +320,9 @@ vec3 reflectedSky(vec3 r) {
 void main() {
   #include <logdepthbuf_fragment>
   vec3 wp = vWorldPos;
-  float depth = vDepth;
+  // über der Uferlinie (Tiefe < 0) ist kein Wasser
+  if (vDepth < -0.01) discard;
+  float depth = max(vDepth, 0.0);
   float t = uTime;
   vec2 flow = vFlow;
   float speed = length(flow);
@@ -345,7 +347,7 @@ void main() {
 
   // Wasserkörper: flach leuchtend türkis, tief kräftiges Blau
   float dk = smoothstep(0.0, 2.4, depth);
-  vec3 body = mix(RGB(70, 200, 190), RGB(20, 78, 140), dk);
+  vec3 body = mix(RGB(40, 214, 204), RGB(20, 78, 140), dk);
   body = mix(body, RGB(10, 40, 92), smoothstep(2.0, 4.0, depth));
   float sh = getShadowMask() * cloudShadow(wp) * duskLight(wp);
   vec3 hemi = mix(uAmbientGround, uAmbientSky, 0.8);
@@ -380,7 +382,7 @@ void main() {
   col = mix(col, foamCol, clamp(foam, 0.0, 1.0) * 0.92);
 
   // flaches Wasser ist durchsichtig und zeigt den Grund
-  float alpha = mix(0.38, 0.95, smoothstep(0.0, 1.8, depth));
+  float alpha = mix(0.5, 0.95, smoothstep(0.0, 1.4, depth));
   alpha = max(alpha, fres);
   alpha = max(alpha, foam * 0.95);
   col = applyAtmosphere(col, wp);

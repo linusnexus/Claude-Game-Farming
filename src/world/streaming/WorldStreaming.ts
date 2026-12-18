@@ -1,7 +1,7 @@
 // Die große Welt um die Figur: je Block Gelände (Detailstufe nach Abstand), nahe Blöcke mit Wald, mittlere mit Wasser.
 // Führt die Maske, unter der das grobe Ferngelände bei fein geladenen Blöcken abtaucht.
-import { DataTexture, Group, NearestFilter, RedFormat, UnsignedByteType, type Material, type ShaderMaterial } from 'three';
-import { CHUNKS_PER_SIDE } from '../../core/worldmap/WorldGen';
+import { DataTexture, Group, NearestFilter, RedFormat, UnsignedByteType, Vector2, type Material, type ShaderMaterial } from 'three';
+import { CHUNK, WORLD_HALF } from '../../core/worldmap/WorldGen';
 import type { QualitySettings } from '../quality';
 import { createGroundMaterial } from '../terrain/Terrain';
 import type { EnvLike } from '../materials/toon';
@@ -26,6 +26,9 @@ export interface WorldStreamingOptions {
   water: boolean;
   now?: () => number;
 }
+
+/** Kantenlänge (Blöcke) des Masken-Fensters um die Figur */
+export const MASK_CHUNKS = 64;
 
 /** Ab diesem Abstand (Blöcke) kein Wasser mehr in den Blöcken: dort zeigt das Ferngelände die Seen als Senken */
 const WATER_RADIUS = 3.6;
@@ -69,12 +72,14 @@ export class WorldChunk implements StreamChunk {
 
 export class WorldStreaming {
   readonly group = new Group();
-  /** 1 = Block fein geladen (das Ferngelände zeichnet dort nichts) */
+  /** 255 = Block fein geladen (das Ferngelände taucht dort ab); Fenster aus MASK_CHUNKS² Blöcken */
   readonly mask: DataTexture;
+  /** Weltkoordinaten (x, z) der Ecke des Masken-Fensters */
+  readonly maskCorner = new Vector2();
   readonly material: ShaderMaterial;
   private readonly waterMaterial: Material | null;
   private readonly manager: ChunkManager<WorldChunk>;
-  private readonly maskData = new Uint8Array(CHUNKS_PER_SIDE * CHUNKS_PER_SIDE);
+  private readonly maskData = new Uint8Array(MASK_CHUNKS * MASK_CHUNKS);
   private maskDirty = false;
   private readonly origin: { x: number; z: number };
 
@@ -82,7 +87,7 @@ export class WorldStreaming {
     const q = opts.quality;
     this.origin = { ...opts.origin };
     this.group.name = 'world-streaming';
-    this.mask = new DataTexture(this.maskData, CHUNKS_PER_SIDE, CHUNKS_PER_SIDE, RedFormat, UnsignedByteType);
+    this.mask = new DataTexture(this.maskData, MASK_CHUNKS, MASK_CHUNKS, RedFormat, UnsignedByteType);
     this.mask.magFilter = NearestFilter;
     this.mask.minFilter = NearestFilter;
     this.mask.needsUpdate = true;
@@ -124,11 +129,13 @@ export class WorldStreaming {
   }
 
   private lastPos = { x: 0, z: 0 };
+  private maskCi = NaN;
+  private maskCj = NaN;
 
   /** Abstand eines Blocks zur letzten Position (in Blöcken) */
   private distOf(cx: number, cz: number): number {
-    const px = (this.lastPos.x + 4096) / 256;
-    const pz = (this.lastPos.z + 4096) / 256;
+    const px = (this.lastPos.x + WORLD_HALF) / CHUNK;
+    const pz = (this.lastPos.z + WORLD_HALF) / CHUNK;
     return Math.hypot(cx + 0.5 - px, cz + 0.5 - pz);
   }
 
@@ -144,10 +151,24 @@ export class WorldStreaming {
   update(x: number, z: number): void {
     this.lastPos = { x: x + this.origin.x, z: z + this.origin.z };
     this.manager.update(this.lastPos);
+    // Fenster um die Figur, in Schritten eines Viertels verschoben
+    const step = MASK_CHUNKS / 4;
+    const ci = Math.round((this.lastPos.x + WORLD_HALF) / CHUNK / step) * step - MASK_CHUNKS / 2;
+    const cj = Math.round((this.lastPos.z + WORLD_HALF) / CHUNK / step) * step - MASK_CHUNKS / 2;
+    if (ci !== this.maskCi || cj !== this.maskCj) {
+      this.maskCi = ci;
+      this.maskCj = cj;
+      this.maskCorner.set(ci * CHUNK - WORLD_HALF, cj * CHUNK - WORLD_HALF);
+      this.maskDirty = true;
+    }
     if (this.maskDirty) {
       this.maskDirty = false;
       this.maskData.fill(0);
-      for (const c of this.manager.visible()) this.maskData[c.cz * CHUNKS_PER_SIDE + c.cx] = 255;
+      for (const c of this.manager.visible()) {
+        const i = c.cx - ci;
+        const j = c.cz - cj;
+        if (i >= 0 && j >= 0 && i < MASK_CHUNKS && j < MASK_CHUNKS) this.maskData[j * MASK_CHUNKS + i] = 255;
+      }
       this.mask.needsUpdate = true;
     }
   }
