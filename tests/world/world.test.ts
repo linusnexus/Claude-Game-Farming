@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { DataTexture, PerspectiveCamera, Vector3 } from 'three';
 import { clockAt, EPOCH } from '../../src/core/clock';
 import { castlePlace, generateWorld, tileCenter, worldHeight } from '../../src/core/worldgen';
 import { CASTLE_FLAT } from '../../src/core/castlePlace';
@@ -164,6 +164,24 @@ describe('Kamera', () => {
     expect(c.camera.position.y - c.target.y).toBeLessThan(40);
   });
 
+  it('im Panorama schwebt die Kamera über den Baumkronen der Hügel statt im Wald zu stecken', () => {
+    const hill = 30;
+    const c = new CameraController(new PerspectiveCamera(50, 1.6, 0.5, 9000), {
+      target: new Vector3(0, 2, 0),
+      distance: 60,
+      groundHeight: () => hill,
+    });
+    settle(c);
+    // nah herangezoomt reicht ein kleiner Abstand zum Boden
+    c.zoomBy(0.001);
+    settle(c);
+    expect(c.camera.position.y).toBeGreaterThanOrEqual(hill + 2 - 1e-6);
+    c.zoomBy(100);
+    settle(c);
+    expect(c.panorama).toBeCloseTo(1, 5);
+    expect(c.camera.position.y).toBeGreaterThanOrEqual(hill + 22 - 1e-6);
+  });
+
   it('verschiebt das Ziel nicht über den Talrand hinaus', () => {
     const c = cam();
     c.panBy(10000, -10000);
@@ -249,6 +267,17 @@ describe('Gelände und Gebirge', () => {
       expect(u.w).toBeGreaterThan(10);
       expect(mat.fragmentShader).toContain('uCastle');
     }
+  });
+
+  it('Ferngelände sinkt unter fein geladenen Blöcken tief ab statt dort Löcher zu lassen', () => {
+    // an der Grenze zu den geladenen Blöcken entsteht so eine geschlossene Übergangswand, kein Spalt zum Wolkenmeer
+    const mask = { texture: new DataTexture(new Uint8Array(4), 1, 1), origin: { x: 0, z: 950 } };
+    const mat = new Mountains(new Environment(), 7, 64, mask).material;
+    expect(mat.defines.CHUNK_MASK).toBeDefined();
+    expect(mat.uniforms.uChunkMask.value).toBe(mask.texture);
+    expect(mat.vertexShader).toMatch(/texture2D\(uChunkMask/);
+    expect(mat.vertexShader).toMatch(/MASK_SINK/);
+    expect(mat.fragmentShader).not.toMatch(/discard/);
   });
 
   it('der Gebirgsring beginnt am Talrand und liegt unter dem Tal-Gelände', () => {

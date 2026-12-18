@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CLOUD_LEVEL,
   GRID,
-  NEIGHBOR_SITES,
   SEA_LEVEL,
   TileKind,
   generateWorld,
@@ -68,8 +67,10 @@ describe('world generation', () => {
 
   it('rises into mountains far from the valley', () => {
     expect(worldHeight(0, 0, 42)).toBeLessThan(6);
-    expect(worldHeight(0, -400, 42)).toBeGreaterThan(60);
-    expect(worldHeight(400, 300, 42)).toBeGreaterThan(60);
+    // ringsum steigt das Tal zu Hügeln an, dahinter liegt die große Welt
+    expect(worldHeight(0, -160, 42)).toBeGreaterThan(12);
+    expect(worldHeight(-170, -20, 42)).toBeGreaterThan(12);
+    expect(worldHeight(170, 0, 42)).toBeGreaterThan(10);
   });
 });
 
@@ -80,35 +81,8 @@ describe('Umgebung nach der Referenzskizze', () => {
     expect(worldHeight(0, 140, 42)).toBeLessThan(CLOUD_LEVEL);
     expect(worldHeight(-60, 120, 42)).toBeLessThan(CLOUD_LEVEL);
     expect(SEA_LEVEL).toBeLessThan(CLOUD_LEVEL);
-    expect(worldHeight(400, 300, 42)).toBeGreaterThan(60);
-  });
-
-  it('hat 8 flache, getrennte Nachbar-Terrassen außerhalb des Tals', () => {
-    expect(NEIGHBOR_SITES).toHaveLength(8);
-    for (const s of NEIGHBOR_SITES) {
-      const dist = Math.hypot(s.x, s.z);
-      expect(dist).toBeGreaterThanOrEqual(90);
-      expect(dist).toBeLessThanOrEqual(200);
-      expect(Math.max(Math.abs(s.x), Math.abs(s.z)) - s.radius).toBeGreaterThan(64);
-      let lo = Infinity;
-      let hi = -Infinity;
-      for (let a = 0; a < 16; a++)
-        for (const rr of [0, 0.35, 0.7]) {
-          const ang = (a / 16) * Math.PI * 2;
-          const h = worldHeight(s.x + Math.cos(ang) * rr * s.radius, s.z + Math.sin(ang) * rr * s.radius, 42);
-          lo = Math.min(lo, h);
-          hi = Math.max(hi, h);
-        }
-      expect(hi - lo).toBeLessThan(1.5);
-      expect(lo).toBeGreaterThan(4);
-      expect(Math.abs(worldHeight(s.x, s.z, 42) - s.height)).toBeLessThan(0.5);
-    }
-    for (let a = 0; a < NEIGHBOR_SITES.length; a++)
-      for (let b = a + 1; b < NEIGHBOR_SITES.length; b++) {
-        const A = NEIGHBOR_SITES[a];
-        const B = NEIGHBOR_SITES[b];
-        expect(Math.hypot(A.x - B.x, A.z - B.z)).toBeGreaterThan(A.radius + B.radius);
-      }
+    // die Wolkenschlucht ist begrenzt: dahinter steigt das Land wieder an
+    expect(worldHeight(0, 260, 42)).toBeGreaterThan(2);
   });
 
   it('lässt den Bergsee als Wasserfall über die Südkante fallen', () => {

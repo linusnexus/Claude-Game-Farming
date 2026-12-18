@@ -4,7 +4,8 @@
  * Gebäude als etwas eingezogene Rechtecke, Felsen und Baumstämme als Kreise, die Linde mit Rundbank in der Platzmitte.
  */
 import type { Game } from '../../core/game';
-import { GRID, HALF, TILE, TileKind, inGrid, regionIdAt } from '../../core/worldgen';
+import { CLOUD_LEVEL, GRID, HALF, TILE, TileKind, WATER_LEVEL, homeOrigin, inGrid, regionIdAt, riverInfo } from '../../core/worldgen';
+import { WORLD_HALF, edgeMetric } from '../../core/worldmap/WorldGen';
 import { footprint, isBridgeTile } from '../../core/placement';
 import { BUILDINGS } from '../../data/buildings';
 import { PLOT, plazaObstacles, tierFor } from '../buildings/BuildingFactory';
@@ -70,10 +71,13 @@ export class VillageGround implements GroundQuery {
   private bridgeOpen = false;
   /** senkrechte Hindernisse für die Kamera */
   private pillars: Pillar[] = [];
+  /** Weltkoordinaten des Dorf-Ursprungs */
+  private readonly origin: { x: number; z: number };
 
   constructor(game: Game) {
     this.game = game;
     this.heights = new HeightField(game.map.seed);
+    this.origin = homeOrigin();
     this.deck = bridgeDeck(game.map);
     this.refresh();
   }
@@ -186,6 +190,20 @@ export class VillageGround implements GroundQuery {
     return best;
   }
 
+  /** Abgrund unter dem Wolkenmeer, tiefes Wasser, der Dorffluss vor dem Raster, Felswände und der Weltrand */
+  private worldBlocked(x: number, z: number): boolean {
+    const o = this.origin;
+    if (edgeMetric(x + o.x, z + o.z) > WORLD_HALF - 140) return true;
+    const h = this.heights.at(x, z);
+    if (h < CLOUD_LEVEL + 6 || h < WATER_LEVEL - MAX_WADE) return true;
+    const river = riverInfo(x, z, this.game.map.seed);
+    if (river.d < river.w - 0.3) return true;
+    const d = 0.8;
+    const sx = Math.abs(this.heights.at(x + d, z) - this.heights.at(x - d, z));
+    const sz = Math.abs(this.heights.at(x, z + d) - this.heights.at(x, z - d));
+    return Math.max(sx, sz) / (2 * d) > MAX_SLOPE;
+  }
+
   heightAt(x: number, z: number): number {
     if (this.bridgeOpen) {
       const d = deckHeightAt(this.deck, x, z);
@@ -203,10 +221,14 @@ export class VillageGround implements GroundQuery {
   }
 
   blocked(x: number, z: number, r: number): boolean {
-    if (x - r < MIN || z - r < MIN || x + r > MAX || z + r > MAX) return true;
-    const i0 = Math.floor((x - r - MIN) / TILE);
+    // über den Dorfrand hinaus gelten die Regeln der großen Welt
+    if (x - r < MIN || z - r < MIN || x + r > MAX || z + r > MAX) {
+      if (this.worldBlocked(x, z)) return true;
+      if (x + r < MIN || z + r < MIN || x - r > MAX || z - r > MAX) return false;
+    }
+    const i0 = Math.max(0, Math.floor((x - r - MIN) / TILE));
     const i1 = Math.min(GRID - 1, Math.floor((x + r - MIN) / TILE));
-    const j0 = Math.floor((z - r - MIN) / TILE);
+    const j0 = Math.max(0, Math.floor((z - r - MIN) / TILE));
     const j1 = Math.min(GRID - 1, Math.floor((z + r - MIN) / TILE));
     const r2 = r * r;
     for (let j = j0; j <= j1; j++)
@@ -229,6 +251,11 @@ export class VillageGround implements GroundQuery {
     return false;
   }
 }
+
+/** steiler als das (Höhe je Strecke) geht es zu Fuß nicht weiter */
+const MAX_SLOPE = 1.05;
+/** so tiefes Wasser ist (noch) nicht zu durchqueren */
+const MAX_WADE = 0.45;
 
 function tileIndex(x: number, z: number): number {
   const i = Math.floor((x - MIN) / TILE);

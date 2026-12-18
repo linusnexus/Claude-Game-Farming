@@ -5,7 +5,7 @@ import { PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from '
 import type { Game } from '../core/game';
 import { EPOCH, clockAt, type Clock } from '../core/clock';
 import type { Season, WeatherKind } from '../core/types';
-import { tileCenter, worldHeight } from '../core/worldgen';
+import { homeOrigin, rimZ, tileCenter, worldHeight } from '../core/worldgen';
 import { clamp } from '../core/rng';
 import { QUALITY, type Quality } from './quality';
 import { Environment } from './env/Environment';
@@ -27,7 +27,8 @@ import { GroundDetails } from './vegetation/GroundDetails';
 import { BuildingLayer } from './buildings/BuildingLayer';
 import { VillagerLayer } from './characters/VillagerLayer';
 import { Bridge } from './terrain/Bridge';
-import { Castle } from './scenery/Castle';
+import { Castle, castleCovers, castleSite } from './scenery/Castle';
+import { WorldStreaming } from './streaming/WorldStreaming';
 import { InputSource, type InputState } from './input/InputState';
 import { FollowCamera } from './camera/FollowCamera';
 import { PlayerController } from './player/PlayerController';
@@ -136,6 +137,8 @@ export class WorldView {
   private readonly sky: Sky;
   private terrain: Terrain | null = null;
   private mountains: Mountains | null = null;
+  /** große Welt: nachgeladene Blöcke um die Figur */
+  private streaming: WorldStreaming | null = null;
   private clouds: Clouds | null = null;
   private water: Water | null = null;
   private falls: Waterfall[] = [];
@@ -440,10 +443,9 @@ export class WorldView {
     light.shadow.map?.dispose();
     light.shadow.map = null;
 
-    this.mountains = new Mountains(this.env, seed, s.mountainSegments);
     this.terrain = new Terrain(this.env, seed, this.paint.texture, s.terrainStep);
     this.clouds = new Clouds(this.env, seed, s);
-    this.scene.add(this.mountains.mesh, this.terrain.mesh, this.clouds.group);
+    this.scene.add(this.terrain.mesh, this.clouds.group);
     // Fluss, See, Wasserfall an der Nordklippe und Überlauf über die Südkante ins Wolkenmeer
     const map = this.game.map;
     this.water = new Water(this.env, map, s.waterDetail);
@@ -469,6 +471,22 @@ export class WorldView {
     this.details = new GroundDetails(this.env, this.game, this.paint, s);
     this.boulders = new Boulders(this.env, this.game, s);
     this.scene.add(this.forest.group, this.grass.mesh, this.details.group, this.boulders.group);
+    // große Welt: Blöcke um die Figur (Gelände, Wald, Wasser); das Ferngelände taucht unter geladenen Blöcken ab
+    const origin = homeOrigin();
+    const site = castleSite(map);
+    this.streaming = new WorldStreaming({
+      env: this.env,
+      quality: s,
+      seed,
+      origin,
+      height: (x, z) => worldHeight(x, z, seed),
+      skipTrees: (x, z) =>
+        (Math.abs(x) < 80 && Math.abs(z) < 80) || (Math.hypot(x, z) < 560 && z < rimZ(x) - 4) || castleCovers(site, x, z),
+      trees: this.forest,
+      water: true,
+    });
+    this.mountains = new Mountains(this.env, seed, s.mountainSegments, { texture: this.streaming.mask, origin });
+    this.scene.add(this.streaming.group, this.mountains.mesh);
     // Gebäude, Baustellen, Feldpflanzen
     this.buildings = new BuildingLayer(this.env, this.game, s);
     this.scene.add(this.buildings.group);
@@ -490,6 +508,11 @@ export class WorldView {
     if (this.clouds) {
       this.scene.remove(this.clouds.group);
       this.clouds.dispose();
+    }
+    if (this.streaming) {
+      this.scene.remove(this.streaming.group);
+      this.streaming.dispose();
+      this.streaming = null;
     }
     if (this.water) {
       this.scene.remove(this.water.group);
@@ -774,6 +797,10 @@ export class WorldView {
       this.cam.update(dt);
       this.env.aimShadow(this.cam.target, clamp(this.cam.distance * 0.95, 32, 130));
     }
+    // große Welt um die Figur (bzw. um den Blickpunkt der freien Kamera) nachladen
+    const focusPos = this.mode === 'play' && this.control === 'player' ? this.player.position : this.cam.target;
+    this.streaming?.update(focusPos.x, focusPos.z);
+    this.clouds?.update(this.camera.position.x, this.camera.position.z);
     this.sky.update(this.env, this.camera.position, this.clock.dayFraction);
     if (this.post) {
       // nachts etwas mehr Belichtung, damit das Dorf erkennbar bleibt

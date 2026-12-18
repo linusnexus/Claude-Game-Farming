@@ -1,6 +1,6 @@
 // Gelände des Tals (fein aufgelöst) mit prozeduraler Färbung: Gras, Erde, Wege, Fels, Moos, Sand, Schnee.
 // Dieselbe Färbung (GROUND_LIB) nutzt der Gebirgsring, damit am Übergang keine Naht sichtbar ist.
-import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector4, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector2, Vector4, type Texture } from 'three';
 import { HALF, TILE, castlePlace, worldHeight } from '../../core/worldgen';
 import { CASTLE_FLAT } from '../../core/castlePlace';
 import { ENV_PARS, TOON_LIB, envUniforms, type EnvLike } from '../materials/toon';
@@ -229,10 +229,21 @@ const VERTEX = /* glsl */ `
 #include <shadowmap_pars_vertex>
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
+#ifdef CHUNK_MASK
+// Blöcke der großen Welt, die schon fein geladen sind: dort taucht das grobe Ferngelände tief unter das feine Gelände.
+// An der Grenze entsteht so eine schräge Übergangswand – kein Spalt, durch den man das Wolkenmeer sähe.
+uniform sampler2D uChunkMask;
+uniform vec2 uWorldOrigin;
+#define MASK_SINK 240.0
+#endif
 void main() {
   #include <beginnormal_vertex>
   #include <defaultnormal_vertex>
   #include <begin_vertex>
+  #ifdef CHUNK_MASK
+  vec2 gw = ((modelMatrix * vec4(transformed, 1.0)).xz + uWorldOrigin + 4096.0) / 8192.0;
+  if (gw.x > 0.0 && gw.y > 0.0 && gw.x < 1.0 && gw.y < 1.0) transformed.y -= MASK_SINK * step(0.5, texture2D(uChunkMask, gw).r);
+  #endif
   #include <project_vertex>
   #include <logdepthbuf_vertex>
   #include <worldpos_vertex>
@@ -276,15 +287,23 @@ void main() {
 }
 `;
 
-/** Boden-Material; `seed` bestimmt, wo die Burgwiese liegt */
-export function createGroundMaterial(env: EnvLike, paint: Texture | null, seed: number): ShaderMaterial {
+/** Maske der fein geladenen Blöcke (32 × 32 über die Welt) und Lage des Dorf-Ursprungs in der Welt */
+export interface ChunkMask {
+  texture: Texture;
+  origin: { x: number; z: number };
+}
+
+/** Boden-Material; `seed` bestimmt, wo die Burgwiese liegt; mit `mask` taucht es unter geladenen Blöcken ab (Ferngelände) */
+export function createGroundMaterial(env: EnvLike, paint: Texture | null, seed: number, mask?: ChunkMask): ShaderMaterial {
   const castle = castlePlace(seed);
   return new ShaderMaterial({
     uniforms: envUniforms(env, {
       uPaint: { value: paint },
       uPaintOn: { value: paint ? 1 : 0 },
       uCastle: { value: new Vector4(castle.x, castle.z, CASTLE_FLAT + 2, 34) },
+      ...(mask ? { uChunkMask: { value: mask.texture }, uWorldOrigin: { value: new Vector2(mask.origin.x, mask.origin.z) } } : {}),
     }),
+    defines: mask ? { CHUNK_MASK: '' } : {},
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     lights: true,

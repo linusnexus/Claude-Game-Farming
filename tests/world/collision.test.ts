@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { Game } from '../../src/core/game';
 import { newGame } from '../../src/core/newgame';
-import { GRID, TileKind, regionIdAt, tileCenter, worldHeight } from '../../src/core/worldgen';
+import { GRID, TileKind, homeOrigin, regionIdAt, tileCenter, worldHeight } from '../../src/core/worldgen';
 import { BUILDINGS } from '../../src/data/buildings';
 import { footprint, regionUnlockedAt } from '../../src/core/placement';
 import { PLOT, plazaObstacles, tierFor } from '../../src/world/buildings/BuildingFactory';
@@ -45,8 +45,8 @@ describe('Kollision der Spielfigur', () => {
     // die Figur steht zu Beginn frei
     const p = game.state.player;
     expect(ground.blocked(p.x, p.z, PLAYER_RADIUS)).toBe(false);
-    // außerhalb des Tals geht es nicht weiter
-    expect(ground.blocked(200, 0, PLAYER_RADIUS)).toBe(true);
+    // außerhalb des Tals geht es in die große Welt weiter (eigene Tests unten), nur nicht über den Abgrund
+    expect(ground.blocked(0, 140, PLAYER_RADIUS)).toBe(true);
   });
 
   it('noch nicht erschlossene Gegenden lassen sich zu Fuß erkunden', () => {
@@ -62,6 +62,46 @@ describe('Kollision der Spielfigur', () => {
     expect(locked).toBeGreaterThanOrEqual(0);
     const [lx, lz] = tileCenter(locked % GRID, Math.floor(locked / GRID));
     expect(ground.blocked(lx, lz, 0.2)).toBe(false);
+  });
+
+  it('über den Dorfrand hinaus lässt sich die große Welt erkunden', () => {
+    const { ground } = setup();
+    // sanfte Hügel zwischen Dorf und Schloss, weit draußen im Herzland, quer über den Dorfrand
+    for (const [x, z] of [
+      [-30, -300],
+      [-700, -150],
+      [600, 400],
+      [-90, -40],
+    ]) {
+      const h = worldHeight(x, z, 42);
+      const slope = Math.max(
+        Math.abs(worldHeight(x + 0.8, z, 42) - worldHeight(x - 0.8, z, 42)),
+        Math.abs(worldHeight(x, z + 0.8, 42) - worldHeight(x, z - 0.8, 42)),
+      ) / 1.6;
+      expect(slope, `(${x}, ${z})`).toBeLessThan(0.6);
+      expect(h).toBeGreaterThan(0.5);
+      expect(ground.blocked(x, z, PLAYER_RADIUS), `(${x}, ${z})`).toBe(false);
+      expect(ground.heightAt(x, z)).toBeCloseTo(h, 1);
+    }
+  });
+
+  it('Wolkenschlucht, tiefes Wasser, Felswände und der Weltrand halten die Figur auf', () => {
+    const { ground } = setup();
+    const o = homeOrigin();
+    // Wolkenschlucht südlich des Dorfs
+    expect(ground.blocked(0, 140, PLAYER_RADIUS)).toBe(true);
+    // Schlosssee östlich des Plateaus
+    expect(ground.blocked(560 - o.x, -90 - o.z, PLAYER_RADIUS)).toBe(true);
+    // Felswand des Schlossplateaus
+    let wall = 0;
+    for (let a = 0; a < 24; a++) {
+      const ang = (a / 24) * Math.PI * 2;
+      if (ground.blocked(Math.cos(ang) * 225 - o.x, Math.sin(ang) * 225 - o.z, PLAYER_RADIUS)) wall++;
+    }
+    expect(wall).toBeGreaterThan(16);
+    // Weltrand
+    expect(ground.blocked(4096 - 60 - o.x, -o.z, PLAYER_RADIUS)).toBe(true);
+    expect(ground.blocked(-o.x, -4096 + 60 - o.z, PLAYER_RADIUS)).toBe(true);
   });
 
   it('gleitet an einer Hauswand entlang statt stehen zu bleiben', () => {

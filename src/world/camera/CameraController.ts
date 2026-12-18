@@ -9,6 +9,8 @@ const PANORAMA_FROM = 110;
 const PANORAMA_PITCH = 8 * DEG;
 /** Blickpunkt hebt sich im Panorama (Anteil am Abstand), damit Gipfel und Himmel ins Bild kommen */
 const PANORAMA_LIFT = 0.36;
+/** so viel höher als sonst hält die Kamera im Panorama Abstand zum Boden (über Baumkronen) */
+const PANORAMA_CLEARANCE = 20;
 
 export interface CameraBounds {
   minX: number;
@@ -217,7 +219,8 @@ export class CameraController {
     this.tmp.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
     this.camera.position.copy(this.target).addScaledVector(this.tmp, this.distance);
     if (this.groundHeight) {
-      const g = this.groundHeight(this.camera.position.x, this.camera.position.z) + 2;
+      // im Panorama über den Baumkronen der Hügel rund ums Tal, sonst knapp über dem Boden
+      const g = this.groundHeight(this.camera.position.x, this.camera.position.z) + 2 + PANORAMA_CLEARANCE * pano;
       if (this.camera.position.y < g) this.camera.position.y = g;
     }
     this.tmp.copy(this.target);

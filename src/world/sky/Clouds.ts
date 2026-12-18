@@ -1,4 +1,5 @@
-// Anime-Wolken: große Kumulus-Haufen am Himmel, Wolkenbänder um die Gipfel und das Wolkenmeer unter der Südkante.
+// Anime-Wolken: große Kumulus-Haufen am Himmel, Wolkenbänder vor der Felswand des Schlossbergs und das Wolkenmeer
+// in der Schlucht unter der Südkante.
 // Jede Wolke besteht aus vielen weichen Kugeln (instanziert); Licht in Stufen, violette Schattenseiten,
 // leuchtende Ränder im Gegenlicht – abends glühen sie orange-rosa.
 import {
@@ -15,10 +16,13 @@ import {
   Vector3,
   Vector4,
 } from 'three';
-import { CLOUD_LEVEL, rimZ, worldHeight } from '../../core/worldgen';
+import { CLOUD_LEVEL, castlePlace, homeOrigin, rimZ, worldHeight } from '../../core/worldgen';
 import { mulberry32 } from '../../core/rng';
 import { ENV_PARS, TOON_LIB, type EnvLike } from '../materials/toon';
 import type { QualitySettings } from '../quality';
+
+/** Kantenlänge des Quadrats um die Kamera, über das die Himmelswolken ziehen */
+const SKY_WRAP = 6400;
 
 const PUFF_VERTEX = /* glsl */ `
 ${ENV_PARS}
@@ -214,6 +218,7 @@ function puffMesh(puffs: Puff[], material: ShaderMaterial, detail: [number, numb
 export class Clouds {
   readonly group = new Group();
   private readonly materials: ShaderMaterial[] = [];
+  private readonly skyMat: ShaderMaterial;
 
   constructor(env: EnvLike, seed: number, settings: QualitySettings) {
     this.group.name = 'clouds';
@@ -228,49 +233,58 @@ export class Clouds {
       const size = 60 + r() * 110;
       cumulus(r, Math.cos(a) * dist, 300 + r() * 260, Math.sin(a) * dist, size, 2.6, sky);
     }
-    // Wolkenbänder um die Gipfel im Norden, Osten und Westen
-    const peaks = Math.max(4, Math.round(settings.clouds / 3));
-    for (let c = 0; c < peaks; c++) {
-      const a = -Math.PI * (0.05 + 0.9 * r());
-      const dist = 330 + r() * 700;
-      const x = Math.cos(a) * dist;
-      const z = Math.sin(a) * dist;
-      const h = worldHeight(x, z, seed);
-      const size = 28 + r() * 40;
-      const n = 6 + Math.floor(r() * 6);
-      const seedC = r() * 100;
-      for (let k = 0; k < n; k++) {
-        const t = (k / n - 0.5) * 2;
-        const rad = size * (0.55 + 0.45 * (1 - Math.abs(t))) * (0.8 + 0.4 * r());
-        sky.push({
-          x: x + t * size * 2.6 + (r() - 0.5) * size,
-          y: h * (0.62 + 0.12 * r()),
-          z: z + (r() - 0.5) * size * 1.4,
-          sx: rad * 1.4,
-          sy: rad * 0.55,
-          sz: rad,
-          cx: x,
-          cz: z,
-          drift: 0,
-          seed: seedC,
-          base: h * 0.6,
-          size: size * 1.2,
-        });
-      }
-    }
-    const skyMat = makeMaterial(env, new Vector4(-3200, -3200, 6400, 6400), [1, 1], 0.45);
-    this.materials.push(skyMat);
-    const skyMesh = puffMesh(sky, skyMat, detail);
+    // Himmelswolken ziehen über ein Quadrat um die Kamera (update), so hat die ganze große Welt einen Himmel
+    this.skyMat = makeMaterial(env, new Vector4(-SKY_WRAP / 2, -SKY_WRAP / 2, SKY_WRAP, SKY_WRAP), [1, 1], 0.45);
+    this.materials.push(this.skyMat);
+    const skyMesh = puffMesh(sky, this.skyMat, detail);
     skyMesh.name = 'sky-clouds';
     this.group.add(skyMesh);
 
-    // Wolkenmeer unter der Südkante: dichte Bänke an der Klippe, weiter draußen lockerer
+    // Wolkenbänder vor der Felswand des Schlossbergs: ortsfest, hängen frei in der Luft vor der Klippe
+    const band: Puff[] = [];
+    const castle = castlePlace(seed);
+    const bands = Math.max(4, Math.round(settings.clouds / 3));
+    for (let c = 0; c < bands; c++) {
+      const a = r() * Math.PI * 2;
+      const dist = 300 + r() * 60;
+      const y = castle.y * (0.42 + 0.26 * r());
+      const size = 24 + r() * 30;
+      const n = 6 + Math.floor(r() * 6);
+      const seedC = r() * 100;
+      const cx = castle.x + Math.cos(a) * dist;
+      const cz = castle.z + Math.sin(a) * dist;
+      // entlang der Felswand (tangential)
+      const tx = -Math.sin(a);
+      const tz = Math.cos(a);
+      for (let k = 0; k < n; k++) {
+        const t = (k / n - 0.5) * 2;
+        const rad = size * (0.55 + 0.45 * (1 - Math.abs(t))) * (0.8 + 0.4 * r());
+        const along = t * size * 2.6 + (r() - 0.5) * size;
+        const out = (r() - 0.5) * size * 0.8;
+        const x = cx + tx * along + Math.cos(a) * out;
+        const z = cz + tz * along + Math.sin(a) * out;
+        const py = y + (r() - 0.5) * size * 0.25;
+        const sy = rad * 0.55;
+        const rc = Math.hypot(x - castle.x, z - castle.z);
+        // nur frei schwebend: nicht in der Klippe, nicht im Hang darunter
+        if (rc < 210 || rc > 430 || py - sy < worldHeight(x, z, seed) + 4) continue;
+        band.push({ x, y: py, z, sx: rad * 1.4, sy, sz: rad, cx, cz, drift: 0, seed: seedC, base: y - size * 0.35, size: size * 1.2 });
+      }
+    }
+    const bandMat = makeMaterial(env, new Vector4(-1e5, -1e5, 2e5, 2e5), [0, 0], 0.45);
+    this.materials.push(bandMat);
+    const bandMesh = puffMesh(band, bandMat, detail);
+    bandMesh.name = 'peak-clouds';
+    this.group.add(bandMesh);
+
+    // Wolkenmeer in der Schlucht unter der Südkante: dichte Bänke an der Klippe, weiter draußen lockerer
     const sea: Puff[] = [];
     const seaCount = Math.round(settings.clouds * 11);
     for (let k = 0; k < seaCount; k++) {
-      const x = (r() - 0.5) * 2000;
+      const x = (r() - 0.5) * 520;
       const near = r() < 0.45;
-      const z = rimZ(x) + (near ? 4 + r() * 40 : 30 + Math.pow(r(), 1.6) * 760);
+      const z = rimZ(x) + (near ? 4 + r() * 40 : 30 + Math.pow(r(), 1.6) * 150);
+      if (worldHeight(x, z, seed) > CLOUD_LEVEL - 2) continue;
       const rad = near ? 12 + r() * 18 : 16 + r() * 30;
       sea.push({
         x,
@@ -301,12 +315,19 @@ export class Clouds {
       fog: false,
     });
     this.materials.push(planeMat);
-    const plane = new Mesh(new PlaneGeometry(6000, 3000, 1, 1), planeMat);
+    // eine Decke unter der ganzen Welt: sichtbar nur in der Schlucht und hinter dem Weltrand
+    const plane = new Mesh(new PlaneGeometry(20000, 20000, 1, 1), planeMat);
     plane.rotation.x = -Math.PI / 2;
-    plane.position.set(0, CLOUD_LEVEL - 4, 66 + 1500);
+    const o = homeOrigin();
+    plane.position.set(-o.x, CLOUD_LEVEL - 4, -o.z);
     plane.name = 'cloud-sea';
     plane.frustumCulled = false;
     this.group.add(plane);
+  }
+
+  /** Himmelswolken um die Kamera legen (lokale Koordinaten) */
+  update(x: number, z: number): void {
+    (this.skyMat.uniforms.uWrap.value as Vector4).set(x - SKY_WRAP / 2, z - SKY_WRAP / 2, SKY_WRAP, SKY_WRAP);
   }
 
   dispose(): void {

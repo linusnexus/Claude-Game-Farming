@@ -11,7 +11,6 @@ import { castleCovers, castleSite } from '../scenery/Castle';
 import { clamp, hash2, lerp, mulberry32, smoothstep } from '../../core/rng';
 import {
   CLOUD_LEVEL,
-  NEIGHBOR_SITES,
   rimZ,
   riverInfo,
   tileCenter,
@@ -108,16 +107,15 @@ export interface SlopeTree {
   variant: number;
 }
 
-/** Außerhalb des Spielfelds, vor der Südkante und nicht auf den Terrassen der Clan-Nachbarn */
+/** Außerhalb des Spielfelds und vor der Südkante */
 function slopeSpotFree(x: number, z: number): boolean {
   if (Math.max(Math.abs(x), Math.abs(z)) <= 66) return false;
   if (z > rimZ(x) - 4) return false;
-  for (const s of NEIGHBOR_SITES) if (Math.hypot(x - s.x, z - s.z) < s.radius + 5) return false;
   return true;
 }
 
 /** Waldanteil an einem Hang – dieselbe Formel wie die Waldflecken im Gelände-Shader, dazu ein lichter Saum am Talrand */
-function forestMask(x: number, z: number, h: number, ny: number, noise: NoiseSampler): number {
+export function forestMask(x: number, z: number, h: number, ny: number, noise: NoiseSampler): number {
   const big = noise(x * 0.0031, z * 0.0031, 0);
   const mid = noise(x * 0.021, z * 0.021, 1);
   const outside = smoothstep(6, 30, Math.max(Math.abs(x), Math.abs(z)) - 62);
@@ -382,6 +380,16 @@ export class Forest {
     }
     this.mats.clear();
     this.picks = [];
+  }
+
+  /** Fernform einer Baumart (für die Wälder der großen Welt; teilt Geometrie mit den Hangwäldern) */
+  farModel(sp: TreeSpecies, variant: number): TreeModel {
+    return this.model(sp, variant, 1);
+  }
+
+  /** Materialien einer Baumart (Jahreszeitfarben folgen Forest.update) */
+  materialsOf(sp: TreeSpecies): TreeMaterials {
+    return this.mats.get(sp)!;
   }
 
   // ——— intern ———

@@ -1,13 +1,15 @@
-// Gebirgsring um das Tal: Polar-Gitter vom Talrand bis weit zum Horizont, nach außen gröber.
+// Ferngelände um das Tal: Polar-Gitter vom Talrand über die ganze große Welt, nach außen gröber. Wo die Blöcke der
+// großen Welt schon fein geladen sind, taucht es per Maske tief unter das feine Gelände ab.
 // Gleiche Bodenfärbung wie das Tal (Schneegrenze, Felsbänder, Wälder); im Tal liegt der Ring etwas tiefer
 // und wird per Polygon-Versatz hinter das feine Gelände geschoben.
 import { BufferAttribute, BufferGeometry, Mesh, type ShaderMaterial } from 'three';
 import { worldHeight } from '../../core/worldgen';
-import { TERRAIN_HALF, createGroundMaterial } from './Terrain';
+import { TERRAIN_HALF, createGroundMaterial, type ChunkMask } from './Terrain';
 import type { EnvLike } from '../materials/toon';
 
 export const MOUNTAIN_INNER = 64;
-export const MOUNTAIN_OUTER = 6000;
+/** reicht über die ganze große Welt hinaus bis in den Abgrund unter dem Wolkenmeer */
+export const MOUNTAIN_OUTER = 7200;
 /** So weit liegt der Ring im Bereich des feinen Geländes tiefer */
 const SINK = 0.35;
 
@@ -61,8 +63,8 @@ export class Mountains {
   readonly mesh: Mesh;
   readonly material: ShaderMaterial;
 
-  constructor(env: EnvLike, seed: number, segments: number) {
-    this.material = createGroundMaterial(env, null, seed);
+  constructor(env: EnvLike, seed: number, segments: number, mask?: ChunkMask) {
+    this.material = createGroundMaterial(env, null, seed, mask);
     this.material.polygonOffset = true;
     this.material.polygonOffsetFactor = 1;
     this.material.polygonOffsetUnits = 4;

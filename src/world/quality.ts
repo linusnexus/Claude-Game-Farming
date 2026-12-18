@@ -38,6 +38,15 @@ export interface QualitySettings {
   treeLod: 0 | 1;
   /** Detailstufe des Schlosses am Horizont (0 = voll, 1 = mittel, 2 = Fernform) */
   castleLod: 0 | 1 | 2;
+  /** Große Welt: Radius der nachgeladenen Gelände-Blöcke (in Blöcken zu 256 u) */
+  streamRadius: number;
+  /** feinste Detailstufe der Blöcke (0 = 2 u Raster, 1 = 4 u) */
+  streamLod: number;
+  /** Wälder der großen Welt: Dichte (0–1) und Radius in Blöcken */
+  worldTrees: number;
+  worldTreeRadius: number;
+  /** Zeitbudget fürs Nachladen je Bild (ms) */
+  streamBudget: number;
 }
 
 export const QUALITY: Record<Quality, QualitySettings> = {
@@ -59,6 +68,11 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     waterDetail: 0.4,
     treeLod: 1,
     castleLod: 2,
+    streamRadius: 3,
+    streamLod: 1,
+    worldTrees: 0.35,
+    worldTreeRadius: 1.3,
+    streamBudget: 3,
   },
   medium: {
     dpr: 2,
@@ -78,6 +92,11 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     waterDetail: 0.7,
     treeLod: 0,
     castleLod: 2,
+    streamRadius: 4,
+    streamLod: 1,
+    worldTrees: 0.6,
+    worldTreeRadius: 1.7,
+    streamBudget: 4,
   },
   high: {
     dpr: 2.5,
@@ -97,6 +116,11 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     waterDetail: 1,
     treeLod: 0,
     castleLod: 1,
+    streamRadius: 5,
+    streamLod: 0,
+    worldTrees: 1,
+    worldTreeRadius: 2.2,
+    streamBudget: 5,
   },
   ultra: {
     dpr: 3,
@@ -116,6 +140,11 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     waterDetail: 1.3,
     treeLod: 0,
     castleLod: 1,
+    streamRadius: 6,
+    streamLod: 0,
+    worldTrees: 1,
+    worldTreeRadius: 2.6,
+    streamBudget: 6,
   },
 };
 

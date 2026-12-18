@@ -1,8 +1,10 @@
-// Weltgenerierung: Höhenfunktion (Tal → Vorberge → Gebirge, Südkante ins Wolkenmeer, Nachbar-Terrassen, Burgberg),
-// Fluss, See, Kachelarten, Startbäume und Felsen.
+// Dorf-Generierung: das eigene Tal auf seinem Grundstück der großen Welt (Talgrund, Hügelfuß, Wasserfall-Klippe,
+// Wolkenschlucht im Süden), Fluss, See, Kachelarten, Startbäume und Felsen. Dorfkoordinaten: Rastermitte = Ursprung.
 import { REGIONS, regionAt } from '../data/regions';
-import { castlePlateau, findCastlePlace, type CastlePlace } from './castlePlace';
-import { clamp, createNoise2D, fbm, hash2, lerp, ridged, smoothstep } from './rng';
+import type { CastlePlace } from './castlePlace';
+import { clamp, createNoise2D, fbm, hash2, lerp, smoothstep } from './rng';
+import { CASTLE_TOP, worldHeightAt } from './worldmap/WorldGen';
+import { HOME_PLOT, plotEdgeDistance, plotOrigin } from './worldmap/plots';
 
 export const GRID = 64;
 export const TILE = 2;
@@ -17,28 +19,8 @@ export const SEA_LEVEL = -70;
 /** Höhe des Wolkenmeers unter der Südkante */
 export const CLOUD_LEVEL = -28;
 const ABYSS_FLOOR = -92;
-const TERRACE_BLEND = 16;
 /** Startkachel des Spielers: Mitte des Dorfs */
 const START = { i: 19, j: 29 } as const;
-
-export interface NeighborSite {
-  x: number;
-  z: number;
-  radius: number;
-  height: number;
-}
-
-/** Flache Terrassen in den Hügeln rund ums Tal – dort erscheinen die Dörfer der Clan-Mitglieder. */
-export const NEIGHBOR_SITES: readonly NeighborSite[] = [
-  { x: -118, z: -6, radius: 22, height: 20 },
-  { x: 120, z: -12, radius: 22, height: 21 },
-  { x: -114, z: 50, radius: 22, height: 16 },
-  { x: 116, z: 46, radius: 22, height: 17 },
-  { x: -96, z: -104, radius: 22, height: 28 },
-  { x: 98, z: -106, radius: 22, height: 29 },
-  { x: -176, z: -40, radius: 22, height: 34 },
-  { x: 178, z: -34, radius: 22, height: 35 },
-];
 
 /** z der Südkante; an den Seiten weicht sie zurück, damit die Hügel weiterlaufen */
 export function rimZ(x: number): number {
@@ -250,40 +232,37 @@ export function lakeQ(x: number, z: number, seed: number): number {
 
 /** Positiver Abstand außerhalb des Talbeckens (abgerundetes Rechteck), negativ innen */
 export function valleyEdgeDistance(x: number, z: number): number {
-  const hx = 62;
-  const hz = 62;
-  const rr = 24;
-  const qx = Math.abs(x) - (hx - rr);
-  const qz = Math.abs(z) - (hz - rr);
-  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - rr;
+  return plotEdgeDistance(x, z);
 }
 
-/** Kontinuierliche Geländehöhe an jeder Weltposition (Tal, Vorberge, Gebirge). */
-const castleCache = new Map<number, CastlePlace>();
+/** Bis hierhin (Abstand vom Talrand + 8) gilt das eigene Tal ganz; bis VILLAGE_OUTER geht es in die große Welt über */
+export const VILLAGE_INNER = 60;
+export const VILLAGE_OUTER = 200;
 
-/** Wo das Schloss steht (fest je Seed): auf dem Bergkamm nördlich des Tals, vom Dorf aus sichtbar */
-export function castlePlace(seed: number): CastlePlace {
-  let p = castleCache.get(seed);
-  if (!p) {
-    const [sx, sz] = tileCenter(START.i, START.j);
-    p = findCastlePlace(
-      (x, z) => naturalHeight(x, z, seed),
-      { x: sx, y: naturalHeight(sx, sz, seed) + 1.6, z: sz },
-      HALF * TILE + 8,
-      NEIGHBOR_SITES.map((n) => ({ x: n.x, z: n.z, r: n.radius + TERRACE_BLEND })),
-    );
-    castleCache.set(seed, p);
-  }
-  return p;
+const HOME = plotOrigin(HOME_PLOT);
+
+/** Lage des eigenen Dorfs in der großen Welt: Weltkoordinaten der Rastermitte (Dorf-Ursprung) */
+export function homeOrigin(): { x: number; z: number } {
+  return { x: HOME.x, z: HOME.z };
 }
 
-/** Geländehöhe der Welt: die natürliche Höhe, auf dem Bergkamm im Norden zum Burgberg geformt */
+/** Wo das Schloss steht: auf dem Felsplateau in der Weltmitte (Dorfkoordinaten), das Tor (+z) zum eigenen Dorf */
+export function castlePlace(_seed: number): CastlePlace {
+  return { x: -HOME.x, y: CASTLE_TOP, z: -HOME.z, rot: Math.atan2(HOME.x, HOME.z) };
+}
+
+/** Geländehöhe an (x, z) in Dorfkoordinaten: im Tal das eigene Dorf, weiter draußen die große Welt */
 export function worldHeight(x: number, z: number, seed: number): number {
-  return castlePlateau(castlePlace(seed), x, z, naturalHeight(x, z, seed));
+  const t = valleyEdgeDistance(x, z) + 8;
+  if (t <= VILLAGE_INNER) return villageHeight(x, z, seed);
+  const g = worldHeightAt(HOME.x + x, HOME.z + z);
+  if (t >= VILLAGE_OUTER) return g;
+  const w = 1 - smoothstep(VILLAGE_INNER, VILLAGE_OUTER, t);
+  return g + (villageHeight(x, z, seed) - g) * w;
 }
 
-/** Geländehöhe ohne Burgberg */
-export function naturalHeight(x: number, z: number, seed: number): number {
+/** Höhe des eigenen Tals (Talgrund, Hügelfuß, Wasserfall-Klippe, Wolkenschlucht, Fluss, See) ohne die große Welt */
+export function villageHeight(x: number, z: number, seed: number): number {
   const n = createNoise2D(seed);
   const n2 = createNoise2D(seed + 1);
   // sanfter Talboden
@@ -294,28 +273,12 @@ export function naturalHeight(x: number, z: number, seed: number): number {
   const e = valleyEdgeDistance(x, z);
   if (e > -8) {
     const t = e + 8;
-    const foot = 18 * smoothstep(0, 80, t) * (0.65 + 0.35 * fbm(n2, x * 0.012, z * 0.012, 2));
-    // Gebirge im Osten/Westen weiter draußen: dort liegen breite Hügel mit den Nachbar-Terrassen
-    const tm = valleyEdgeDistance(x * 0.7, z) + 8;
-    const mt = smoothstep(25, 300, tm);
-    const ridge = ridged(n, x * 0.0032 + 7.1, z * 0.0032 - 3.3, 5);
-    const massif = 70 + 250 * ridge + 70 * fbm(n2, x * 0.0016 + 2.2, z * 0.0016, 3);
-    h += foot + mt * massif + t * 0.07;
-    // ferne Riesen
-    h += smoothstep(500, 1200, tm) * (120 + 200 * ridged(n2, x * 0.0012, z * 0.0012, 4));
+    h += 18 * smoothstep(0, 80, t) * (0.65 + 0.35 * fbm(n2, x * 0.012, z * 0.012, 2)) + t * 0.07;
   }
   // Plateaukante im Süden: steiler Abbruch ins Wolkenmeer
   const rz = rimZ(x) + 1.6 * n2(x * 0.05, 7.7);
   const drop = smoothstep(rz, rz + 10, z);
   if (drop > 0) h = lerp(h, ABYSS_FLOOR + 6 * fbm(n, x * 0.01, z * 0.01, 2), drop);
-  // Nachbar-Terrassen
-  for (const site of NEIGHBOR_SITES) {
-    const d = Math.hypot(x - site.x, z - site.z);
-    if (d < site.radius + TERRACE_BLEND) {
-      const k = 1 - smoothstep(site.radius * 0.85, site.radius + TERRACE_BLEND, d);
-      h = lerp(h, site.height + 0.12 * n(x * 0.2, z * 0.2), k);
-    }
-  }
   // Wasserfall-Klippe im Norden
   const cliffSide = 1 - smoothstep(22, 46, Math.abs(x - WATERFALL_X));
   if (cliffSide > 0) {

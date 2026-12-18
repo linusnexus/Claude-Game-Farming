@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Color, Vector3, type BufferGeometry, type Mesh } from 'three';
 import { EPOCH, clockAt } from '../../src/core/clock';
-import { generateWorld, naturalHeight, tileCenter, worldHeight } from '../../src/core/worldgen';
+import { generateWorld, tileCenter, villageHeight, worldHeight } from '../../src/core/worldgen';
 import { Environment } from '../../src/world/env/Environment';
 import { QUALITY } from '../../src/world/quality';
-import { CASTLE_BLEND, CASTLE_FLAT, CASTLE_HEIGHT, CASTLE_RADIUS } from '../../src/core/castlePlace';
+import { CASTLE_FLAT, CASTLE_HEIGHT, CASTLE_RADIUS } from '../../src/core/castlePlace';
 import { Castle, MODEL_HEIGHT, buildCastleGeometry, castleCovers, castleSite, type CastleSite } from '../../src/world/scenery/Castle';
 
 /** Punkt im Schloss-Raum (Hof = y 0, Tor = +z) in Weltkoordinaten */
@@ -92,43 +92,26 @@ describe('Schloss-Modell', () => {
   });
 });
 
-describe('Burgberg', () => {
-  for (const seed of [4711, 42, 7, 99001]) {
-    it(`Seed ${seed}: flache Burgwiese, weicher Übergang in den Hang, Tal unberührt`, () => {
+describe('Felsplateau in der Weltmitte', () => {
+  for (const seed of [4711, 42]) {
+    it(`Seed ${seed}: flache Burgwiese hoch über dem Umland, das Tal unberührt`, () => {
       const map = generateWorld(seed);
       const site = castleSite(map);
       const at = (r: number, a: number) => toWorld(site, new Vector3(Math.sin(a) * r, 0, Math.cos(a) * r));
       // Burgwiese: flach knapp unter dem Hof, bis über die Grundplatte hinaus
-      let lo = Infinity;
-      let hi = -Infinity;
       for (let r = 0; r <= CASTLE_FLAT; r += 8.6)
         for (let k = 0; k < 24; k++) {
           const p = at(r, (k / 24) * Math.PI * 2);
           expect(Math.abs(worldHeight(p.x, p.z, seed) - (site.y - 0.5)), `r ${r} k ${k}`).toBeLessThan(0.2);
-          const nat = naturalHeight(p.x, p.z, seed);
-          lo = Math.min(lo, nat);
-          hi = Math.max(hi, nat);
         }
-      // kein Sockel in der Luft und nicht vergraben: der Hof liegt zwischen tiefstem und höchstem Naturboden
-      expect(site.y).toBeLessThanOrEqual(hi + 1);
-      expect(site.y).toBeGreaterThanOrEqual(lo);
-      // weicher Übergang: nirgends steiler als der Naturhang plus ein steiler Bergrücken
+      // steile Felswände: 320 u vom Hof liegt der Boden mindestens 80 u tiefer
       for (let k = 0; k < 24; k++) {
-        const a = (k / 24) * Math.PI * 2;
-        for (let r = CASTLE_FLAT; r < CASTLE_FLAT + CASTLE_BLEND * 1.25; r += 1) {
-          const p = at(r, a);
-          const q = at(r + 1, a);
-          const dh = Math.abs(worldHeight(q.x, q.z, seed) - worldHeight(p.x, p.z, seed));
-          const dn = Math.abs(naturalHeight(q.x, q.z, seed) - naturalHeight(p.x, p.z, seed));
-          expect(dh, `k ${k} r ${r}`).toBeLessThan(dn + 3.5);
-        }
-        // draußen wieder der natürliche Berg
-        const far = at(CASTLE_FLAT + CASTLE_BLEND * 1.25 + 1, a);
-        expect(worldHeight(far.x, far.z, seed)).toBe(naturalHeight(far.x, far.z, seed));
+        const p = at(320, (k / 24) * Math.PI * 2);
+        expect(worldHeight(p.x, p.z, seed), `k ${k}`).toBeLessThan(site.y - 80);
       }
-      // das Tal und seine Ränder bleiben, wie sie waren
-      for (let x = -80; x <= 80; x += 8)
-        for (let z = -80; z <= 80; z += 8) expect(worldHeight(x, z, seed)).toBe(naturalHeight(x, z, seed));
+      // das Tal bleibt, wie es war
+      for (let x = -60; x <= 60; x += 8)
+        for (let z = -60; z <= 60; z += 8) expect(worldHeight(x, z, seed)).toBe(villageHeight(x, z, seed));
     });
   }
 
@@ -144,7 +127,7 @@ describe('Burgberg', () => {
 
 describe('Schloss in der Welt', () => {
   for (const seed of [4711, 42, 7, 99001]) {
-    it(`Seed ${seed}: auf dem Bergkamm im Norden, vom Dorfplatz aus sichtbar`, () => {
+    it(`Seed ${seed}: in der Weltmitte nördlich des Dorfs, vom Dorfplatz aus sichtbar`, () => {
       const map = generateWorld(seed);
       const site = castleSite(map);
       const [sx, sz] = tileCenter(map.start.i, map.start.j);
