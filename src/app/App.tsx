@@ -69,7 +69,7 @@ export function App() {
         if (cancelled) return;
         view = new WorldView(canvas, game, {
           quality: params.quality ?? detectQuality(),
-          dev: { hour: params.hour, season: params.season, weather: params.weather },
+          dev: { hour: params.hour, season: params.season, weather: params.weather, fixedResolution: params.dev },
           control: params.control,
         });
         const v = view;

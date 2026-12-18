@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { QUALITY, type Quality } from '../quality';
 
 const FINAL_VERTEX = /* glsl */ `
@@ -22,6 +23,7 @@ uniform float uSaturation;
 uniform float uVignette;
 uniform vec2 uResolution;
 uniform float uTime;
+uniform float uSharpen;
 varying vec2 vUv;
 
 vec3 tonemap(vec3 c) {
@@ -41,7 +43,16 @@ vec3 toSRGB(vec3 c) {
 }
 
 void main() {
-  vec3 c = tonemap(texture2D(tDiffuse, vUv).rgb);
+  vec3 src = texture2D(tDiffuse, vUv).rgb;
+  if (uSharpen > 0.0) {
+    // leichtes Nachschärfen (Unschärfe-Maske über die vier Nachbarn), begrenzt gegen Lichthöfe
+    vec2 px = 1.0 / max(uResolution, vec2(1.0));
+    vec3 n = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
+      + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
+    vec3 d = (src - n * 0.25) * uSharpen;
+    src = max(src + clamp(d, -0.25 * src - 0.02, 0.25 * src + 0.02), 0.0);
+  }
+  vec3 c = tonemap(src);
   // Sättigung (mittlere Töne am stärksten, damit nichts grell wird)
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   float satBoost = mix(uSaturation, 1.0, smoothstep(0.75, 1.0, l));
@@ -66,6 +77,7 @@ export class PostFX {
   readonly composer: EffectComposer;
   private readonly finalPass: ShaderPass;
   private readonly bloom: UnrealBloomPass | null;
+  private readonly fxaa: ShaderPass | null;
   private readonly renderer: WebGLRenderer;
   private time = 0;
 
@@ -97,6 +109,7 @@ export class PostFX {
           uVignette: { value: 1.0 },
           uResolution: { value: new Vector2(size.x * pr, size.y * pr) },
           uTime: { value: 0 },
+          uSharpen: { value: 0.2 },
         },
         vertexShader: FINAL_VERTEX,
         fragmentShader: FINAL_FRAGMENT,
@@ -105,6 +118,22 @@ export class PostFX {
       }),
     );
     this.composer.addPass(this.finalPass);
+    if (settings.fxaa) {
+      // ohne MSAA: Kanten nachträglich glätten (nach dem Tonemapping, auf dem fertigen Bild)
+      this.fxaa = new ShaderPass(FXAAShader);
+      this.composer.addPass(this.fxaa);
+    } else this.fxaa = null;
+    this.updateResolution(size.x, size.y, pr);
+  }
+
+  /** Stärke des Nachschärfens (0 = aus) */
+  set sharpen(v: number) {
+    this.finalPass.uniforms.uSharpen.value = v;
+  }
+
+  private updateResolution(w: number, h: number, pr: number): void {
+    (this.finalPass.uniforms.uResolution.value as Vector2).set(w * pr, h * pr);
+    if (this.fxaa) (this.fxaa.uniforms.resolution.value as Vector2).set(1 / Math.max(1, w * pr), 1 / Math.max(1, h * pr));
   }
 
   /** Belichtung (z. B. nachts etwas heller, damit man noch etwas erkennt) */
@@ -126,12 +155,13 @@ export class PostFX {
     const pr = this.renderer.getPixelRatio();
     this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
-    (this.finalPass.uniforms.uResolution.value as Vector2).set(w * pr, h * pr);
+    this.updateResolution(w, h, pr);
   }
 
   dispose(): void {
     this.composer.dispose();
     this.bloom?.dispose();
     this.finalPass.material.dispose();
+    this.fxaa?.material.dispose();
   }
 }

@@ -11,6 +11,12 @@ export interface QualitySettings {
   shadows: 0 | 1024 | 2048 | 4096;
   /** Kantenglättung (MSAA-Samples, 0 = aus) */
   msaa: number;
+  /** nachträgliche Kantenglättung (FXAA) für Stufen ohne MSAA */
+  fxaa: boolean;
+  /** Bildrate, unter der die dynamische Auflösung das Pixelverhältnis senkt */
+  targetFps: number;
+  /** kleinstes Pixelverhältnis der dynamischen Auflösung */
+  minDpr: number;
   bloom: boolean;
   /** Anzahl Grashalm-Büschel */
   grass: number;
@@ -36,9 +42,12 @@ export interface QualitySettings {
 
 export const QUALITY: Record<Quality, QualitySettings> = {
   low: {
-    dpr: 1,
+    dpr: 2,
     shadows: 0,
     msaa: 0,
+    fxaa: true,
+    targetFps: 30,
+    minDpr: 1,
     bloom: false,
     grass: 6000,
     flowers: 600,
@@ -52,9 +61,12 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     castleLod: 2,
   },
   medium: {
-    dpr: 1.5,
+    dpr: 2,
     shadows: 1024,
     msaa: 2,
+    fxaa: false,
+    targetFps: 40,
+    minDpr: 1,
     bloom: true,
     grass: 16000,
     flowers: 1500,
@@ -68,9 +80,12 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     castleLod: 2,
   },
   high: {
-    dpr: 2,
+    dpr: 2.5,
     shadows: 2048,
     msaa: 4,
+    fxaa: false,
+    targetFps: 50,
+    minDpr: 1.25,
     bloom: true,
     grass: 36000,
     flowers: 3500,
@@ -84,9 +99,12 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     castleLod: 1,
   },
   ultra: {
-    dpr: 2.5,
+    dpr: 3,
     shadows: 4096,
     msaa: 4,
+    fxaa: false,
+    targetFps: 55,
+    minDpr: 1.5,
     bloom: true,
     grass: 70000,
     flowers: 7000,

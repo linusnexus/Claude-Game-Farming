@@ -17,6 +17,7 @@ import { Terrain } from './terrain/Terrain';
 import { Mountains } from './terrain/Mountains';
 import { CameraController } from './camera/CameraController';
 import { PostFX } from './fx/PostFX';
+import { ResolutionScaler } from './fx/ResolutionScaler';
 import { Water } from './water/Water';
 import { Waterfall } from './water/Waterfall';
 import { Boulders } from './terrain/Boulders';
@@ -45,6 +46,8 @@ export interface DevOverrides {
   season?: Season;
   /** festes Wetter – nur Anzeige */
   weather?: WeatherKind;
+  /** feste Renderauflösung (keine dynamische Anpassung) – für Tests und Bildschirmfotos */
+  fixedResolution?: boolean;
 }
 
 export interface WorldViewOptions {
@@ -145,6 +148,8 @@ export class WorldView {
   private dirty = { trees: false, rocks: false, details: false, paint: false, buildings: false, villagers: false, ground: false };
   private readonly unsubscribe: () => void;
   private post: PostFX | null = null;
+  /** passt die Renderauflösung an die Bildrate an: so scharf wie möglich, aber flüssig */
+  private scaler: ResolutionScaler | null = null;
   private raf = 0;
   private running = false;
   private lastFrame = 0;
@@ -380,7 +385,10 @@ export class WorldView {
     const s = QUALITY[this.quality];
     const seed = this.game.state.seed;
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    this.renderer.setPixelRatio(Math.min(dpr, s.dpr));
+    // mindestens doppelte Auflösung (auch auf Bildschirmen mit Pixelverhältnis 1: wirkt wie Supersampling)
+    const max = Math.max(Math.min(dpr, s.dpr), Math.min(2, s.dpr));
+    this.renderer.setPixelRatio(max);
+    this.scaler = this.dev.fixedResolution ? null : new ResolutionScaler({ max, min: s.minDpr, target: s.targetFps });
     const light = this.env.sunLight;
     light.castShadow = s.shadows > 0;
     this.avatar.mesh.castShadow = s.shadows > 0;
@@ -626,6 +634,10 @@ export class WorldView {
     const dt = clamp((now - this.lastFrame) / 1000, 0, 0.1);
     this.lastFrame = now;
     if (dt > 0) this.fps += (1 / dt - this.fps) * 0.05;
+    if (this.scaler?.sample(dt)) {
+      this.renderer.setPixelRatio(this.scaler.ratio);
+      this.resize();
+    }
     const nowMs = Date.now();
     if (this.mode === 'play' && !this.game.readOnly && nowMs - this.lastTick >= TICK_MS) {
       this.lastTick = nowMs;
