@@ -34,6 +34,7 @@ import { PlayerController } from './player/PlayerController';
 import { PlayerAvatar } from './player/PlayerAvatar';
 import { VillageGround } from './player/collision';
 import { findInteraction, nearbyInteractions, performInteraction, type Interaction } from './interact/Interactions';
+import { BuildMode } from './interact/BuildMode';
 
 export type ViewMode = 'play' | 'intro' | 'backdrop';
 /** wer die Kamera führt: die Spielfigur (Third-Person) oder die freie Übersichts-Kamera (Dev, Bildschirmfotos) */
@@ -107,7 +108,7 @@ const READY_FRAMES = 3;
 const SCAN_EVERY = 0.12;
 /** Ausholen bis zum Treffer (Fällen, Abbauen) */
 const HIT_DELAY = 0.42;
-const STILL: InputState = { move: { x: 0, y: 0 }, run: false, jump: false, look: { x: 0, y: 0 }, zoom: 0, action: false, build: false };
+const STILL: InputState = { move: { x: 0, y: 0 }, run: false, jump: false, look: { x: 0, y: 0 }, zoom: 0, pan: { x: 0, y: 0 }, action: false, build: false };
 
 export class WorldView {
   readonly renderer: WebGLRenderer;
@@ -121,6 +122,8 @@ export class WorldView {
   readonly ground: VillageGround;
   readonly player: PlayerController;
   readonly follow: FollowCamera;
+  /** Bau-Modus: Geist, Auswahl, Ausbauen, Versetzen, Abreißen */
+  readonly build: BuildMode;
   control: ControlMode;
   quality: Quality;
   mode: ViewMode = 'play';
@@ -168,6 +171,8 @@ export class WorldView {
   private readonly promptListeners = new Set<(it: Interaction | null) => void>();
   private readonly feedbackListeners = new Set<(text: string) => void>();
   private readonly cameraModeListeners = new Set<(mode: 'follow' | 'build') => void>();
+  private buildRefresh = false;
+  private readonly detachBuildInput: () => void;
 
   constructor(canvas: HTMLCanvasElement, game: Game, opts: WorldViewOptions) {
     this.canvas = canvas;
@@ -216,9 +221,21 @@ export class WorldView {
     this.avatar = new PlayerAvatar(this.env, ps.appearance, QUALITY[this.quality].shadows > 0);
     this.scene.add(this.avatar.mesh);
     this.control = opts.control ?? (game.readOnly ? 'free' : 'player');
+    this.build = new BuildMode(game, {
+      camera: this.camera,
+      viewport: () => ({ w: this.canvas.clientWidth || this.canvas.width, h: this.canvas.clientHeight || this.canvas.height }),
+      pickBuilding: (ray) => this.buildings?.pick(ray) ?? null,
+      placementOf: (id) => this.buildings?.placementOf(id) ?? null,
+      groundHeight: (x, z) => worldHeight(x, z, seed),
+    });
+    this.scene.add(this.build.group);
+    this.detachBuildInput = this.attachBuildInput(canvas);
     this.applyControl();
 
-    this.unsubscribe = game.events.on((e) => {
+    const unsubChange = game.subscribe(() => {
+      this.buildRefresh = true;
+    });
+    const unsubEvents = game.events.on((e) => {
       switch (e.type) {
         case 'treeAdded':
         case 'treeRemoved':
@@ -245,6 +262,10 @@ export class WorldView {
           break;
       }
     });
+    this.unsubscribe = () => {
+      unsubChange();
+      unsubEvents();
+    };
 
     this.buildQualityDependent();
     this.resize();
@@ -306,6 +327,13 @@ export class WorldView {
   onCameraMode(cb: (mode: 'follow' | 'build') => void): () => void {
     this.cameraModeListeners.add(cb);
     return () => this.cameraModeListeners.delete(cb);
+  }
+
+  /** Bau-Übersicht ein- oder ausschalten (Knopf der Oberfläche) */
+  setBuildMode(on: boolean): void {
+    if ((this.follow.mode === 'build') === on) return;
+    this.follow.setMode(on ? 'build' : 'follow');
+    this.applyBuildMode();
   }
 
   /** kurze Rückmeldung, wenn eine Aktion nicht geht („Der Baum ist noch zu jung.“) */
@@ -370,6 +398,9 @@ export class WorldView {
     this.resizeObserver?.disconnect();
     this.cam.detach();
     this.input.detach();
+    this.detachBuildInput();
+    this.scene.remove(this.build.group);
+    this.build.dispose();
     this.scene.remove(this.avatar.mesh);
     this.avatar.dispose();
     this.disposeQualityDependent();
@@ -385,10 +416,17 @@ export class WorldView {
     const s = QUALITY[this.quality];
     const seed = this.game.state.seed;
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    // mindestens doppelte Auflösung (auch auf Bildschirmen mit Pixelverhältnis 1: wirkt wie Supersampling)
-    const max = Math.max(Math.min(dpr, s.dpr), Math.min(2, s.dpr));
-    this.renderer.setPixelRatio(max);
-    this.scaler = this.dev.fixedResolution ? null : new ResolutionScaler({ max, min: s.minDpr, target: s.targetFps });
+    if (this.dev.fixedResolution) {
+      // Tests und Bildschirmfotos: feste, gerätegenaue Auflösung (Software-Renderer der Tests wäre sonst zu langsam)
+      this.renderer.setPixelRatio(Math.min(dpr, s.dpr));
+      this.scaler = null;
+    } else {
+      // mindestens doppelte Auflösung (auch auf Bildschirmen mit Pixelverhältnis 1: wirkt wie Supersampling);
+      // wird es zu langsam, regelt die dynamische Auflösung stufenweise herunter
+      const max = Math.max(Math.min(dpr, s.dpr), Math.min(2, s.dpr));
+      this.renderer.setPixelRatio(max);
+      this.scaler = new ResolutionScaler({ max, min: s.minDpr, target: s.targetFps });
+    }
     const light = this.env.sunLight;
     light.castShadow = s.shadows > 0;
     this.avatar.mesh.castShadow = s.shadows > 0;
@@ -555,7 +593,7 @@ export class WorldView {
     const input = this.input.poll();
     if (input.build) {
       this.follow.setMode(this.follow.mode === 'build' ? 'follow' : 'build');
-      for (const cb of this.cameraModeListeners) cb(this.follow.mode);
+      this.applyBuildMode();
     }
     const building = this.follow.mode === 'build';
     const pl = this.player;
@@ -581,7 +619,7 @@ export class WorldView {
       const it = this.interaction;
       // zum Ziel drehen, ausholen, beim Treffer ausführen
       pl.heading = Math.atan2(it.pos.x - pl.position.x, it.pos.z - pl.position.z);
-      if (it.kind === 'tree' || it.kind === 'rock') {
+      if ((it.kind === 'tree' || it.kind === 'rock') && !it.locked) {
         this.avatar.playSwing();
         this.pendingHit = { it, t: HIT_DELAY };
       } else this.act(it);
@@ -594,6 +632,67 @@ export class WorldView {
         this.act(it);
       }
     }
+  }
+
+  private applyBuildMode(): void {
+    const on = this.follow.mode === 'build';
+    this.build.setActive(on && !this.game.readOnly);
+    this.input.panMode = on;
+    for (const cb of this.cameraModeListeners) cb(this.follow.mode);
+  }
+
+  /**
+   * Zeiger und Tasten des Bau-Modus: kurzes Antippen/Klicken wählt oder setzt, Ziehen bleibt der Kamera.
+   * Die Maus ohne gedrückte Taste führt den Geist.
+   */
+  private attachBuildInput(canvas: HTMLCanvasElement): () => void {
+    if (typeof window === 'undefined') return () => {};
+    let press: { id: number; x: number; y: number; t: number; moved: boolean } | null = null;
+    let multi = 0;
+    const local = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top] as const;
+    };
+    const down = (e: PointerEvent) => {
+      multi++;
+      press = multi === 1 && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false } : null;
+    };
+    const move = (e: PointerEvent) => {
+      if (press && press.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press.moved = true;
+      if (e.pointerType === 'mouse' && e.buttons === 0 && this.build.active) {
+        const [x, y] = local(e);
+        this.build.hover(x, y);
+      }
+    };
+    const up = (e: PointerEvent) => {
+      multi = Math.max(0, multi - 1);
+      const p = press;
+      press = null;
+      if (!p || p.id !== e.pointerId || p.moved || performance.now() - p.t > 600 || !this.build.active) return;
+      const [x, y] = local(e);
+      this.build.tap(x, y, e.pointerType);
+    };
+    const cancel = () => {
+      multi = Math.max(0, multi - 1);
+      press = null;
+    };
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (this.build.key(e.code)) e.preventDefault();
+    };
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', key);
+    return () => {
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', key);
+    };
   }
 
   private act(it: Interaction): void {
@@ -647,17 +746,27 @@ export class WorldView {
     const lockSeason = this.dev.season ?? (this.mode === 'intro' ? 0 : undefined);
     this.env.update(this.clock, dt, { lockSeason });
     this.syncWorld();
+    if (this.buildRefresh) {
+      this.buildRefresh = false;
+      if (this.build.active) this.build.refresh();
+    }
+    this.build.update(dt);
     this.forest?.update();
     this.buildings?.update(dt, this.camera.position);
     this.villagers?.update(dt, this.clock, this.camera.position);
     this.castle?.update(dt, this.clock);
     if (this.mode === 'play' && this.control === 'player') {
       this.updatePlayer(dt);
+      // Laub zwischen Kamera und Figur ausblenden (in der Bau-Übersicht nicht: dort sieht man von oben)
+      const focus = this.env.uniforms.uFocus.value;
+      if (this.follow.mode === 'follow') focus.set(this.follow.pivot.x, this.follow.pivot.y, this.follow.pivot.z, 1);
+      else focus.w = 0;
       // Schatten um die Figur und ein Stück in Blickrichtung
       const f = this.follow.forward();
       const size = this.follow.mode === 'build' ? 110 : 56;
       this.env.aimShadow(this.player.position.clone().addScaledVector(f, size * 0.3), size);
     } else {
+      this.env.uniforms.uFocus.value.w = 0;
       if (this.mode === 'backdrop' && !this.cam.isFlying) {
         this.orbit += dt * 0.03;
         this.cam.rotateBy(dt * 0.03, 0);

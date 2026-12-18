@@ -71,6 +71,92 @@ const CASES = [
     },
   },
   {
+    // Bauen am Desktop: B öffnet das Baumenü, Karte wählen, Geist mit der Maus auf freien Platz, Enter baut;
+    // dann das neue Gebäude auswählen und abreißen
+    name: 'build',
+    query: 'dev=1&skipIntro=1&quality=low&hour=11&weather=clear',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    act: async (page) => {
+      const out = [];
+      await page.keyboard.press('KeyB');
+      await page.waitForSelector('.build-sheet', { timeout: 10000 }).catch(() => out.push('Baumenü erscheint nicht nach B'));
+      if (out.length) return out;
+      await page.waitForTimeout(1500);
+      await page.click('.build-card:not(:disabled)');
+      const placing = await page.evaluate(() => window.__wolkental.view.build.state.placement);
+      if (!placing) return ['Karte im Baumenü startet kein Platzieren'];
+      let ok = false;
+      for (let y = 200; y <= 560 && !ok; y += 60)
+        for (let x = 240; x <= 1040 && !ok; x += 80) {
+          await page.mouse.move(x, y);
+          await page.waitForTimeout(120);
+          ok = await page.evaluate(() => window.__wolkental.view.build.state.placement?.ok === true);
+        }
+      if (!ok) return ['kein gültiger Bauplatz unter dem Mauszeiger gefunden'];
+      const before = await page.evaluate(() => ({ n: window.__wolkental.game.state.buildings.length, wood: window.__wolkental.game.state.resources.wood }));
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(800);
+      const after = await page.evaluate(() => {
+        const s = window.__wolkental.game.state;
+        return { n: s.buildings.length, wood: s.resources.wood, id: s.buildings.at(-1).id };
+      });
+      if (after.n !== before.n + 1) out.push(`Enter baut nicht (${before.n} → ${after.n} Gebäude)`);
+      if (!(after.wood < before.wood)) out.push('Bauen kostet kein Holz');
+      const told = await page
+        .waitForFunction(() => [...document.querySelectorAll('.toast')].some((e) => /Baustelle|gebaut/.test(e.textContent ?? '')), null, { timeout: 8000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!told) out.push('keine Rückmeldung nach dem Bauen');
+      await page.evaluate((id) => window.__wolkental.view.build.select(id), after.id);
+      await page.waitForSelector('.select-card', { timeout: 10000 }).catch(() => out.push('Auswahl-Karte fehlt'));
+      await page.click('.select-actions .hud-btn-danger');
+      await page.click('.select-confirm .hud-btn-danger');
+      await page.waitForTimeout(600);
+      const gone = await page.evaluate((id) => !window.__wolkental.game.state.buildings.some((b) => b.id === id), after.id);
+      if (!gone) out.push('Abreißen entfernt das Gebäude nicht');
+      return out;
+    },
+  },
+  {
+    // Abbauen: Figur neben einen Felsen stellen, E drücken → Stein im Lager und Meldung „+… Stein“
+    name: 'mine',
+    query: 'dev=1&skipIntro=1&quality=low&hour=12&weather=clear',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    act: async (page) => {
+      const found = await page.evaluate(async () => {
+        const w = window.__wolkental;
+        const v = w.view;
+        const px = v.player.position.x;
+        const pz = v.player.position.z;
+        const rocks = [...w.game.state.rocks]
+          .map((r) => ({ x: (r.i + 0.5) * 2 - 64, z: (r.j + 0.5) * 2 - 64 }))
+          .sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
+        for (const { x, z } of rocks.slice(0, 40)) {
+          v.player.moveTo(x, z + 2.2);
+          v.player.heading = Math.PI;
+          v.scan = 0;
+          await new Promise((r) => setTimeout(r, 600));
+          if (v.interaction?.kind === 'rock' && !v.interaction.locked) return true;
+        }
+        return false;
+      });
+      if (!found) return ['kein Felsen in Reichweite gefunden'];
+      const stone = await page.evaluate(() => window.__wolkental.game.state.resources.stone);
+      await page.keyboard.press('KeyE');
+      const toast = await page
+        .waitForFunction(() => [...document.querySelectorAll('.toast-gain')].map((e) => e.textContent ?? '').find((t) => /Stein/.test(t)) ?? null, null, { timeout: 8000 })
+        .then((h) => h.jsonValue())
+        .catch(() => null);
+      const after = await page.evaluate(() => window.__wolkental.game.state.resources.stone);
+      const out = [];
+      if (!(after > stone)) out.push(`Abbauen bringt keinen Stein (${stone} → ${after})`);
+      if (!toast) out.push('keine Meldung „+… Stein“');
+      const bar = await page.$eval('.resource-bar', (e) => e.textContent).catch(() => '');
+      if (!bar.includes(String(after))) out.push(`Vorratsleiste zeigt den neuen Stein-Stand nicht (${after})`);
+      return out;
+    },
+  },
+  {
     // Third-Person am Abend: Laternen, warmes Licht, die Figur auf dem Platz
     name: 'player-evening',
     query: 'dev=1&skipIntro=1&quality=high&hour=19.6&weather=clear&season=0',

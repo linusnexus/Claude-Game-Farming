@@ -23,6 +23,8 @@ export interface Interaction {
   pos: Vector3;
   /** bis zu diesem Abstand (Welteinheiten, Boden) erreichbar */
   reach: number;
+  /** liegt in einer noch nicht erschlossenen Gegend: die Aktion erklärt nur, warum es nicht geht */
+  locked?: boolean;
 }
 
 /** so weit seitlich darf ein Ziel liegen (Kosinus des halben Blickwinkels, ≈ 70°) */
@@ -51,6 +53,10 @@ export function findInteraction(candidates: readonly Interaction[], player: { x:
   return best;
 }
 
+function lockedLabel(label: string, locked: boolean): string {
+  return locked ? `${label} (gesperrt)` : label;
+}
+
 /** nur Ziele in diesem Umkreis um die Figur werden überhaupt betrachtet */
 const SCAN = 6;
 
@@ -65,14 +71,16 @@ export function nearbyInteractions(game: Game, x: number, z: number): Interactio
   for (const t of state.trees) {
     if (t.growth < 1) continue;
     const p = treePlacement(t, state.seed);
-    if (!near(p.x, p.z) || !regionUnlockedAt(state, map, t.i, t.j)) continue;
+    if (!near(p.x, p.z)) continue;
     const name = TREE_SPECIES[t.species]?.name ?? TREE_SPECIES.oak.name;
-    out.push({ kind: 'tree', id: t.id, label: interactionLabel('tree', name), pos: new Vector3(p.x, p.y, p.z), reach: 1.6 });
+    const locked = !regionUnlockedAt(state, map, t.i, t.j);
+    out.push({ kind: 'tree', id: t.id, label: lockedLabel(interactionLabel('tree', name), locked), pos: new Vector3(p.x, p.y, p.z), reach: 1.6, locked });
   }
   for (const r of state.rocks) {
     const p = rockPlacement(r, state.seed);
-    if (!near(p.x, p.z) || !regionUnlockedAt(state, map, r.i, r.j)) continue;
-    out.push({ kind: 'rock', id: r.id, label: interactionLabel('rock', T.rockName), pos: new Vector3(p.x, p.y, p.z), reach: 0.85 * r.size + 1.1 });
+    if (!near(p.x, p.z)) continue;
+    const locked = !regionUnlockedAt(state, map, r.i, r.j);
+    out.push({ kind: 'rock', id: r.id, label: lockedLabel(interactionLabel('rock', T.rockName), locked), pos: new Vector3(p.x, p.y, p.z), reach: 0.85 * r.size + 1.1, locked });
   }
   for (const b of state.buildings) {
     if (b.type !== 'field' || !b.crop || b.crop.growth < 1) continue;

@@ -81,6 +81,22 @@ describe('Interaktion im Dorf', () => {
     expect(findInteraction([ripe], { x: fp.x, z: fp.z + 2.4, heading: Math.PI })).toBe(ripe);
   });
 
+  it('in noch gesperrten Gegenden: Ziel wird angeboten (gekennzeichnet), die Aktion erklärt, warum es nicht geht', () => {
+    const game = setup();
+    const tree = game.state.trees.find((t) => t.growth >= 1 && !regionUnlockedAt(game.state, game.map, t.i, t.j))!;
+    const p = treePlacement(tree, game.state.seed);
+    const player = { x: p.x, z: p.z + 1.0, heading: Math.PI };
+    const found = findInteraction(nearbyInteractions(game, player.x, player.z), player)!;
+    expect(found.kind).toBe('tree');
+    expect(found.id).toBe(tree.id);
+    expect(found.locked).toBe(true);
+    expect(found.label).toMatch(/gesperrt/);
+    const r = performInteraction(game, found)!;
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.reason).toMatch(/erschlossen/);
+    expect(game.state.trees.some((t) => t.id === tree.id)).toBe(true);
+  });
+
   it('weit Entferntes taucht gar nicht erst auf', () => {
     const game = setup();
     expect(nearbyInteractions(game, 500, 500)).toEqual([]);

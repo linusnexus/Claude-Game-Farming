@@ -4,8 +4,8 @@
  * Gebäude als etwas eingezogene Rechtecke, Felsen und Baumstämme als Kreise, die Linde mit Rundbank in der Platzmitte.
  */
 import type { Game } from '../../core/game';
-import { GRID, HALF, TILE, TileKind, inGrid } from '../../core/worldgen';
-import { footprint, isBridgeTile, regionUnlockedAt } from '../../core/placement';
+import { GRID, HALF, TILE, TileKind, inGrid, regionIdAt } from '../../core/worldgen';
+import { footprint, isBridgeTile } from '../../core/placement';
 import { BUILDINGS } from '../../data/buildings';
 import { PLOT, plazaObstacles, tierFor } from '../buildings/BuildingFactory';
 import { buildingBase, buildingPlacement } from '../buildings/BuildingLayer';
@@ -98,7 +98,8 @@ export class VillageGround implements GroundQuery {
         if (this.bridgeOpen) path[k] = 1;
         continue;
       }
-      if (kind === TileKind.Water || kind === TileKind.Cliff || !regionUnlockedAt(state, map, i, j)) block[k] = 1;
+      // gesperrte Gegenden darf man zu Fuß erkunden (Bauen und Ernten bleiben dort gesperrt); nur außerhalb aller Gegenden ist Schluss
+      if (kind === TileKind.Water || kind === TileKind.Cliff || regionIdAt(map, i, j) === null) block[k] = 1;
     }
     const add = (s: Shape): void => {
       const [x0, z0, x1, z1] = s.c ? [s.x - s.r, s.z - s.r, s.x + s.r, s.z + s.r] : [s.x0, s.z0, s.x1, s.z1];

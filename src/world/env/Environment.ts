@@ -1,6 +1,6 @@
 // Umgebung: Sonnen-/Mondstand, Himmelsfarben, Licht, Nebel, Jahreszeiten- und Wetterwerte.
 // Alle Shader teilen dieselben Uniform-Objekte, daher genügt ein update() pro Bild.
-import { Color, DirectionalLight, Object3D, Vector2, Vector3, type Texture } from 'three';
+import { Color, DirectionalLight, Object3D, Vector2, Vector3, Vector4, type Texture } from 'three';
 import type { Clock } from '../../core/clock';
 import type { Season, WeatherKind } from '../../core/types';
 import { clamp, lerp, smoothstep } from '../../core/rng';
@@ -44,6 +44,8 @@ export interface SharedUniforms {
   uCloudCover: Uniform<number>;
   /** Schattengrenze bei tiefer Sonne (Höhe): darunter liegt alles im Schatten der Berge – Alpenglühen */
   uShadeLine: Uniform<number>;
+  /** Blickpunkt der Kamera (xyz, Kopf der Spielfigur); w = 1: Laub zwischen Kamera und Figur ausblenden */
+  uFocus: Uniform<Vector4>;
 }
 
 export interface EnvUpdateOptions {
@@ -165,6 +167,7 @@ export class Environment {
       uSnowLine: { value: 200 },
       uCloudCover: { value: 0.25 },
       uShadeLine: { value: -30 },
+      uFocus: { value: new Vector4(0, 0, 0, 0) },
     };
     this.sunLight = new DirectionalLight(0xffffff, 1);
     this.sunLight.target = new Object3D();

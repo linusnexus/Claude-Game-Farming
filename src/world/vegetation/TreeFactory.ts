@@ -5,7 +5,7 @@
 // und das Baum-Material (Wind in Weltrichtung, Laubfall im Winter, Schnee, Moos, Gegenlicht im Laub).
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, IcosahedronGeometry, ShaderMaterial, Vector3 } from 'three';
 import { clamp, lerp, mulberry32 } from '../../core/rng';
-import { ENV_PARS, envUniforms, TOON_LIB, type EnvLike } from '../materials/toon';
+import { ENV_PARS, envUniforms, FOCUS_LIB, TOON_LIB, type EnvLike } from '../materials/toon';
 
 export const TREE_SPECIES = ['oak', 'pine', 'birch', 'cherry', 'maple', 'willow'] as const;
 export type TreeSpecies = (typeof TREE_SPECIES)[number];
@@ -741,6 +741,7 @@ uniform float uDeciduous;
 #include <shadowmask_pars_fragment>
 ${ENV_PARS}
 ${TOON_LIB}
+${FOCUS_LIB}
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying vec3 vLocal;
@@ -749,6 +750,8 @@ varying float vHeight;
 
 void main() {
   #include <logdepthbuf_fragment>
+  // Laub und Stämme zwischen Kamera und Spielfigur gerastert ausblenden
+  if (focusFade(vWorldPos) > ditherIGN()) discard;
   vec3 n = normalize(vWorldNormal);
   vec3 v = normalize(cameraPosition - vWorldPos);
   float sh = getShadowMask() * cloudShadow(vWorldPos) * duskLight(vWorldPos);

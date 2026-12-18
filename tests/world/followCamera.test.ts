@@ -82,6 +82,39 @@ describe('Third-Person-Kamera', () => {
     expect(cam.camera.position.distanceTo(before)).toBeLessThan(0.2);
   });
 
+  it('Ziehen im Bau-Modus verschiebt die Übersicht wie eine Karte (mit dem Abstand skaliert)', () => {
+    const make = (dist: number) => {
+      const cam = new FollowCamera(new PerspectiveCamera(50, 1, 0.1, 1000), { groundHeight: () => 0, yaw: 0, pitch: 0.3, distance: 6 });
+      cam.buildDistance = dist;
+      cam.setMode('build');
+      run(cam, 1, new Vector3());
+      return cam;
+    };
+    const cam = make(40);
+    const p0 = cam.pivot.clone();
+    // Kamera steht im Süden und blickt nach Norden (−z): nach rechts ziehen schiebt die Welt nach rechts,
+    // der Blickpunkt wandert also nach links (−x); nach unten ziehen bringt den Norden heran (−z)
+    cam.update(0.016, new Vector3(), { ...idle(), pan: { x: 100, y: 0 } }, free);
+    expect(cam.pivot.x).toBeLessThan(p0.x - 1);
+    expect(Math.abs(cam.pivot.z - p0.z)).toBeLessThan(0.01);
+    const p1 = cam.pivot.clone();
+    cam.update(0.016, new Vector3(), { ...idle(), pan: { x: 0, y: 100 } }, free);
+    expect(cam.pivot.z).toBeLessThan(p1.z - 1);
+    // doppelter Abstand: doppelter Weg
+    const far = make(80);
+    const f0 = far.pivot.clone();
+    far.update(0.016, new Vector3(), { ...idle(), pan: { x: 100, y: 0 } }, free);
+    expect(f0.x - far.pivot.x).toBeCloseTo(2 * (p0.x - p1.x), 1);
+  });
+
+  it('Ziehen außerhalb des Bau-Modus verschiebt nichts', () => {
+    const cam = new FollowCamera(new PerspectiveCamera(50, 1, 0.1, 1000), { groundHeight: () => 0, yaw: 0, pitch: 0.3, distance: 6 });
+    run(cam, 0.5, new Vector3());
+    const p = cam.pivot.clone();
+    cam.update(0.016, new Vector3(), { ...idle(), pan: { x: 200, y: 200 } }, free);
+    expect(cam.pivot.distanceTo(p)).toBeLessThan(0.01);
+  });
+
   it('nahe Schnittebene folgt dem Abstand (0,1 ganz nah)', () => {
     const camera = new PerspectiveCamera(50, 1, 0.5, 1000);
     const cam = new FollowCamera(camera, { groundHeight: () => 0, distance: 2.5 });

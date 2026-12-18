@@ -11,6 +11,8 @@ export interface InputState {
   look: { x: number; y: number };
   /** Zoom seit dem letzten Bild (+ = weiter weg) */
   zoom: number;
+  /** Karten-Ziehen seit dem letzten Bild (Pixel; nur im Karten-Modus) */
+  pan: { x: number; y: number };
   action: boolean;
   build: boolean;
 }
@@ -24,14 +26,17 @@ const RUN = ['ShiftLeft', 'ShiftRight'];
 const STICK_RUN = 0.9;
 
 export function emptyInput(): InputState {
-  return { move: { x: 0, y: 0 }, run: false, jump: false, look: { x: 0, y: 0 }, zoom: 0, action: false, build: false };
+  return { move: { x: 0, y: 0 }, run: false, jump: false, look: { x: 0, y: 0 }, zoom: 0, pan: { x: 0, y: 0 }, action: false, build: false };
 }
 
 export class InputSource {
   private readonly keys = new Set<string>();
   private stick = { x: 0, y: 0 };
   private look = { x: 0, y: 0 };
+  private pan = { x: 0, y: 0 };
   private zoom = 0;
+  /** Karten-Modus (Bauen): Ziehen verschiebt die Ansicht, Ziehen mit der zweiten Taste dreht sie */
+  panMode = false;
   private jump = false;
   private action = false;
   private build = false;
@@ -57,6 +62,14 @@ export class InputSource {
   addLook(dx: number, dy: number): void {
     this.look.x += dx;
     this.look.y += dy;
+  }
+
+  /** Ziehen auf der Leinwand; `secondary` = rechte Maustaste */
+  drag(dx: number, dy: number, secondary: boolean): void {
+    if (this.panMode && !secondary) {
+      this.pan.x += dx;
+      this.pan.y += dy;
+    } else this.addLook(dx, dy);
   }
 
   addZoom(d: number): void {
@@ -94,8 +107,9 @@ export class InputSource {
       y = this.stick.y;
       run = Math.hypot(x, y) >= STICK_RUN;
     }
-    const out: InputState = { move: { x, y }, run, jump: this.jump, look: this.look, zoom: this.zoom, action: this.action, build: this.build };
+    const out: InputState = { move: { x, y }, run, jump: this.jump, look: this.look, zoom: this.zoom, pan: this.pan, action: this.action, build: this.build };
     this.look = { x: 0, y: 0 };
+    this.pan = { x: 0, y: 0 };
     this.zoom = 0;
     this.jump = this.action = this.build = false;
     return out;
@@ -136,11 +150,16 @@ export class InputSource {
       const dy = e.clientY - p.y;
       p.x = e.clientX;
       p.y = e.clientY;
-      if (pointers.size === 1) this.addLook(dx * (e.pointerType === 'touch' ? 1.4 : 1), dy * (e.pointerType === 'touch' ? 1.4 : 1));
-      else if (pointers.size === 2) {
+      if (pointers.size === 1) {
+        // im Karten-Modus folgt die Welt dem Finger 1:1; beim Umsehen dreht Touch etwas schneller
+        const f = e.pointerType === 'touch' && !this.panMode ? 1.4 : 1;
+        this.drag(dx * f, dy * f, (e.buttons & 2) !== 0);
+      } else if (pointers.size === 2) {
         const s = spread();
         this.addZoom((pinch - s) * 6);
         pinch = s;
+        // zwei Finger gemeinsam seitwärts: drehen
+        if (this.panMode) this.addLook(dx * 0.5, 0);
       }
     };
     const pup = (e: PointerEvent) => {

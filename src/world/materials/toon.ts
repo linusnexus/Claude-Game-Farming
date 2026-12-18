@@ -35,6 +35,30 @@ uniform sampler2D uNoise;
 uniform float uSnowLine;
 uniform float uCloudCover;
 uniform float uShadeLine;
+uniform vec4 uFocus;
+`;
+
+/**
+ * Nur in Fragment-Shadern: Anteil (0…1), um den etwas zwischen Kamera und Blickpunkt bzw. dicht vor der Kamera
+ * ausgeblendet wird. Gerastert verworfen statt transparent – keine Sortierung nötig, Schatten bleiben.
+ */
+export const FOCUS_LIB = /* glsl */ `
+float focusFade(vec3 p) {
+  if (uFocus.w < 0.5) return 0.0;
+  vec3 ab = uFocus.xyz - cameraPosition;
+  float L = length(ab);
+  vec3 dir = ab / max(L, 1e-3);
+  vec3 cp = p - cameraPosition;
+  float t = dot(cp, dir);
+  float dl = length(cp - dir * t);
+  float seg = step(0.0, t) * (1.0 - smoothstep(L - 1.4, L - 0.3, t));
+  float line = seg * (1.0 - smoothstep(1.1, 2.6, dl));
+  float near = 1.0 - smoothstep(1.4, 3.2, length(cp));
+  return clamp(max(line, near), 0.0, 1.0) * 0.92;
+}
+float ditherIGN() {
+  return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+}
 `;
 
 /** Hilfsfunktionen: Farben, Rauschen, Toon-Licht und Luftperspektive */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { Game } from '../../src/core/game';
 import { newGame } from '../../src/core/newgame';
-import { GRID, TileKind, tileCenter, worldHeight } from '../../src/core/worldgen';
+import { GRID, TileKind, regionIdAt, tileCenter, worldHeight } from '../../src/core/worldgen';
 import { BUILDINGS } from '../../src/data/buildings';
 import { footprint, regionUnlockedAt } from '../../src/core/placement';
 import { PLOT, plazaObstacles, tierFor } from '../../src/world/buildings/BuildingFactory';
@@ -45,11 +45,23 @@ describe('Kollision der Spielfigur', () => {
     // die Figur steht zu Beginn frei
     const p = game.state.player;
     expect(ground.blocked(p.x, p.z, PLAYER_RADIUS)).toBe(false);
-    // außerhalb des Tals und im Nebel gesperrter Regionen geht es (noch) nicht weiter
+    // außerhalb des Tals geht es nicht weiter
     expect(ground.blocked(200, 0, PLAYER_RADIUS)).toBe(true);
-    const locked = game.map.tiles.findIndex((kind, k) => kind === TileKind.Grass && !regionUnlockedAt(game.state, game.map, k % GRID, Math.floor(k / GRID)));
+  });
+
+  it('noch nicht erschlossene Gegenden lassen sich zu Fuß erkunden', () => {
+    const { game, ground } = setup();
+    const occ = game.occupancy();
+    const locked = game.map.tiles.findIndex(
+      (kind, k) =>
+        kind === TileKind.Grass &&
+        occ[k] === 0 &&
+        regionIdAt(game.map, k % GRID, Math.floor(k / GRID)) !== null &&
+        !regionUnlockedAt(game.state, game.map, k % GRID, Math.floor(k / GRID)),
+    );
+    expect(locked).toBeGreaterThanOrEqual(0);
     const [lx, lz] = tileCenter(locked % GRID, Math.floor(locked / GRID));
-    expect(ground.blocked(lx, lz, PLAYER_RADIUS)).toBe(true);
+    expect(ground.blocked(lx, lz, 0.2)).toBe(false);
   });
 
   it('gleitet an einer Hauswand entlang statt stehen zu bleiben', () => {

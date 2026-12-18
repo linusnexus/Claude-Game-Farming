@@ -19,6 +19,24 @@ describe('Eingabe', () => {
     expect(s.run).toBe(true);
   });
 
+  it('Ziehen dreht den Blick; im Karten-Modus verschiebt es, mit der zweiten Taste dreht es weiter', () => {
+    const src = new InputSource();
+    src.drag(10, 4, false);
+    let s = src.poll();
+    expect(s.look).toEqual({ x: 10, y: 4 });
+    expect(s.pan).toEqual({ x: 0, y: 0 });
+    src.panMode = true;
+    src.drag(7, -3, false);
+    src.drag(1, 1, false);
+    s = src.poll();
+    expect(s.pan).toEqual({ x: 8, y: -2 });
+    expect(s.look).toEqual({ x: 0, y: 0 });
+    src.drag(5, 0, true);
+    s = src.poll();
+    expect(s.look).toEqual({ x: 5, y: 0 });
+    expect(src.poll().pan).toEqual({ x: 0, y: 0 });
+  });
+
   it('Springen, Handeln und Bau-Modus zählen nur im Bild des Drückens', () => {
     const src = new InputSource();
     src.keyDown('Space');

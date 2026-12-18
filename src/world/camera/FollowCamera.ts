@@ -12,6 +12,8 @@ export interface CameraInput {
   zoom: number;
   /** Bewegung (nur im Bau-Modus: verschiebt den Blickpunkt) */
   move?: { x: number; y: number };
+  /** Ziehen wie auf einer Karte seit dem letzten Bild (Pixel; nur im Bau-Modus) */
+  pan?: { x: number; y: number };
 }
 
 /** Abstand vom Start `from` bis zum ersten Hindernis auf dem Weg nach `to` (Infinity = frei) */
@@ -38,6 +40,8 @@ const BUILD_PITCH = 0.95;
 const BUILD_MIN = 20;
 const BUILD_MAX = 110;
 const BLEND_TIME = 0.6;
+/** Karten-Ziehen: Meter je Pixel und Meter Abstand */
+const PAN_SENS = 0.0025;
 
 export interface FollowCameraOptions {
   groundHeight: (x: number, z: number) => number;
@@ -109,6 +113,14 @@ export class FollowCamera {
       const c = Math.cos(this.yaw);
       this.buildPivot.x += (c * input.move.x - s * input.move.y) * speed;
       this.buildPivot.z += (-s * input.move.x - c * input.move.y) * speed;
+    }
+    if (this.mode === 'build' && input.pan && (input.pan.x !== 0 || input.pan.y !== 0)) {
+      // die Welt folgt dem Finger: Blickpunkt gegen die Zieh-Richtung
+      const k = this.buildDistance * PAN_SENS;
+      const s = Math.sin(this.yaw);
+      const c = Math.cos(this.yaw);
+      this.buildPivot.x += (-c * input.pan.x - s * input.pan.y) * k;
+      this.buildPivot.z += (s * input.pan.x - c * input.pan.y) * k;
     }
     this.blend = MathUtils.clamp(this.blend + (this.mode === 'build' ? dt : -dt) / BLEND_TIME, 0, 1);
     const e = this.blend * this.blend * (3 - 2 * this.blend);

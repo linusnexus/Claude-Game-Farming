@@ -1,4 +1,4 @@
-// Was die Aktionstaste gerade tut („Fällen · Eiche“), kurze Rückmeldungen und auf dem Desktop einmal die Tasten.
+// Was die Aktionstaste gerade tut („Fällen · Eiche“) und auf dem Desktop einmal die Tasten.
 import { useEffect, useState } from 'react';
 import { T } from '../i18n';
 
@@ -11,16 +11,8 @@ const HINT_KEYS: [string, string][] = [
   ['B', 'bauen'],
 ];
 
-export function ActionPrompt({ label, feedback, touch }: { label: string | null; feedback: { text: string; n: number } | null; touch: boolean }) {
-  const [toast, setToast] = useState<string | null>(null);
+export function ActionPrompt({ label, touch }: { label: string | null; touch: boolean }) {
   const [hint, setHint] = useState(!touch);
-
-  useEffect(() => {
-    if (!feedback) return;
-    setToast(feedback.text);
-    const t = window.setTimeout(() => setToast(null), 2600);
-    return () => window.clearTimeout(t);
-  }, [feedback]);
 
   useEffect(() => {
     if (touch) return;
@@ -31,7 +23,6 @@ export function ActionPrompt({ label, feedback, touch }: { label: string | null;
   return (
     <>
       <div className="hud-center" aria-live="polite">
-        {toast && <div className="hud-toast">{toast}</div>}
         {label && (
           <div className="action-prompt">
             {!touch && <kbd>E</kbd>}
