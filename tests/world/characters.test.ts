@@ -3,6 +3,7 @@ import { Box3, Vector3 } from 'three';
 import type { Appearance } from '../../src/core/types';
 import {
   BONE_NAMES,
+  CHARACTER_SCALE,
   buildCharacter,
   buildCharacterGeometry,
   expressionFor,
@@ -56,6 +57,13 @@ describe('Anime-Figuren', () => {
     mesh.updateMatrixWorld(true);
     const head = mesh.skeleton.bones[BONE_NAMES.indexOf('head')];
     expect(new Vector3().setFromMatrixPosition(head.matrixWorld).y).toBeCloseTo(0.97 * 1.08, 3);
+  });
+
+  it('Figuren werden in der Welt auf drei Viertel verkleinert (≈ 1,1 Einheiten)', () => {
+    expect(CHARACTER_SCALE).toBe(0.75);
+    const h = buildCharacterGeometry(BASE).info.height * CHARACTER_SCALE;
+    expect(h).toBeGreaterThan(1.0);
+    expect(h).toBeLessThan(1.2);
   });
 
   it('große Anime-Augen mit Glanzpunkten, Strähnen-Frisuren mit Glanzband', () => {

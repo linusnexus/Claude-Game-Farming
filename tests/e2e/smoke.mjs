@@ -24,19 +24,66 @@ const MIN_COLORS = 64;
 
 const CASES = [
   {
+    // Third-Person am Tag: die Figur steht auf dem Dorfplatz, W läuft los
     name: 'desktop',
-    query: 'dev=1&skipIntro=1&quality=high&hour=15.5',
+    query: 'dev=1&skipIntro=1&quality=high&hour=15.5&weather=clear',
     context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    act: async (page) => {
+      const before = await page.evaluate(() => window.__wolkental.info().player);
+      await page.keyboard.down('KeyW');
+      await page.waitForTimeout(3000);
+      await page.keyboard.up('KeyW');
+      await page.waitForTimeout(600);
+      const after = await page.evaluate(() => window.__wolkental.info().player);
+      const out = [];
+      if (before.control !== 'player') out.push(`Steuerung ${before.control} statt Figur`);
+      const moved = Math.hypot(after.x - before.x, after.z - before.z);
+      if (!(moved > 0.3)) out.push(`Taste W bewegt die Figur nicht (${moved.toFixed(2)} u)`);
+      if (!(after.cameraDistance > 2 && after.cameraDistance < 19)) out.push(`Kamera ${after.cameraDistance.toFixed(1)} u hinter der Figur`);
+      return out;
+    },
   },
   {
+    // Handy: Joystick per Touch, Aktions- und Sprungknopf sichtbar
     name: 'phone',
-    query: 'dev=1&skipIntro=1&quality=medium&hour=9',
+    query: 'dev=1&skipIntro=1&quality=medium&hour=9&weather=clear',
     context: { ...devices['iPhone 13'] },
+    act: async (page) => {
+      const out = [];
+      const stick = await page.$('.stick');
+      if (!stick) return ['Touch-Joystick fehlt'];
+      if (!(await page.$('.touch-jump')) || !(await page.$('.touch-action'))) out.push('Sprung- oder Aktionsknopf fehlt');
+      const box = await stick.boundingBox();
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      const before = await page.evaluate(() => window.__wolkental.info().player);
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+      await touch('touchStart', cx, cy);
+      for (let k = 1; k <= 6; k++) await touch('touchMove', cx, cy - k * 8);
+      await page.waitForTimeout(3000);
+      await touch('touchEnd', cx, cy - 48);
+      await page.waitForTimeout(600);
+      const after = await page.evaluate(() => window.__wolkental.info().player);
+      const moved = Math.hypot(after.x - before.x, after.z - before.z);
+      if (!(moved > 0.3)) out.push(`Joystick bewegt die Figur nicht (${moved.toFixed(2)} u)`);
+      return out;
+    },
+  },
+  {
+    // Third-Person am Abend: Laternen, warmes Licht, die Figur auf dem Platz
+    name: 'player-evening',
+    query: 'dev=1&skipIntro=1&quality=high&hour=19.6&weather=clear&season=0',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    verify: () => {
+      const p = window.__wolkental.info().player;
+      return p.control === 'player' ? [] : [`Steuerung ${p.control} statt Figur`];
+    },
   },
   {
     // ganz herausgezoomt kurz vor Sonnenuntergang: Himmel, Berge, Tal und Abendrot in einem Bild
     name: 'panorama-sunset',
-    query: 'dev=1&skipIntro=1&quality=high&weather=clear',
+    query: 'dev=1&skipIntro=1&cam=free&quality=high&weather=clear',
     context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
     setup: () => {
       const view = window.__wolkental.view;
@@ -47,7 +94,7 @@ const CASES = [
   {
     // Fluss, Bergsee und der Wasserfall an der Nordklippe
     name: 'water',
-    query: 'dev=1&skipIntro=1&quality=high&weather=clear&hour=16',
+    query: 'dev=1&skipIntro=1&cam=free&quality=high&weather=clear&hour=16',
     context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
     setup: () => {
       const cam = window.__wolkental.view.cam;
@@ -57,7 +104,7 @@ const CASES = [
   {
     // Herbstwald aus der Nähe: jeder Baum und Felsen des Spielstands steht da, dazu Gras, Blumen und Büsche
     name: 'forest-autumn',
-    query: 'dev=1&skipIntro=1&quality=high&weather=clear&season=2&hour=14',
+    query: 'dev=1&skipIntro=1&cam=free&quality=high&weather=clear&season=2&hour=14',
     context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
     setup: () => {
       const cam = window.__wolkental.view.cam;
@@ -98,7 +145,7 @@ const CASES = [
   {
     // Bewohner am Abend: Tagesablauf (Treffpunkt), Figuren nah, die alte Brücke über den Fluss
     name: 'villagers-evening',
-    query: 'dev=1&skipIntro=1&quality=high&weather=clear&season=0&hour=18.5',
+    query: 'dev=1&skipIntro=1&cam=free&quality=high&weather=clear&season=0&hour=18.5',
     context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
     settle: 4000,
     setup: () => {
@@ -122,7 +169,7 @@ const CASES = [
   {
     // Das gigantische Schloss auf dem Burgberg im Norden, mit leuchtenden Fenstern am Abend
     name: 'castle-dusk',
-    query: 'dev=1&skipIntro=1&quality=high&weather=clear&hour=19.5',
+    query: 'dev=1&skipIntro=1&cam=free&quality=high&weather=clear&hour=19.5',
     context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
     settle: 3000,
     setup: () => {
@@ -215,6 +262,7 @@ async function runCase(browser, base, c) {
     await page.evaluate(c.setup);
     await page.waitForTimeout(c.settle ?? 1500);
   }
+  if (c.act) problems.push(...(await c.act(page)));
   if (c.verify) problems.push(...(await page.evaluate(c.verify)));
   const info = await page.evaluate(() => window.__wolkental.info?.());
   const png = await page.screenshot();

@@ -81,3 +81,239 @@ textarea {
   font: inherit;
   font-weight: 700;
 }
+
+/* ——— HUD über der Welt ——— */
+:root {
+  --dusk: rgba(27, 33, 80, 0.72);
+  --dusk-solid: #1b2150;
+  --lantern: #ff9b52;
+  --lantern-deep: #e8702e;
+  --paper: #fff6e8;
+  --moss: #6fbf7a;
+  --night-line: #0e1233;
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+
+.hud-center {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.4rem + var(--safe-b));
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.action-prompt {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 1.1rem 0.45rem 0.5rem;
+  border-radius: 999px;
+  background: var(--dusk);
+  border: 1px solid rgba(255, 246, 232, 0.18);
+  color: var(--paper);
+  font-size: 1.02rem;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: prompt-in 160ms ease-out;
+}
+
+.action-prompt span:only-child {
+  padding-left: 0.6rem;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.45rem;
+  border-radius: 0.55rem;
+  background: var(--paper);
+  color: var(--dusk-solid);
+  box-shadow: 0 3px 0 var(--lantern-deep);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.hud-toast {
+  max-width: min(80vw, 30rem);
+  padding: 0.5rem 1rem;
+  border-radius: 0.9rem;
+  background: rgba(14, 18, 51, 0.82);
+  color: var(--paper);
+  font-size: 0.95rem;
+  text-align: center;
+  animation: prompt-in 160ms ease-out;
+}
+
+.controls-hint {
+  position: fixed;
+  left: calc(1rem + var(--safe-l));
+  bottom: calc(1rem + var(--safe-b));
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  list-style: none;
+  display: grid;
+  gap: 0.35rem;
+  border-radius: 1rem;
+  background: var(--dusk);
+  color: var(--paper);
+  font-size: 0.82rem;
+  pointer-events: none;
+  z-index: 4;
+  animation: hint-out 1s ease-in 13s forwards;
+}
+
+.controls-hint li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.controls-hint kbd {
+  height: 1.5rem;
+  min-width: 1.5rem;
+  font-size: 0.72rem;
+  box-shadow: 0 2px 0 var(--lantern-deep);
+}
+
+.touch-controls {
+  position: fixed;
+  inset: auto 0 0 0;
+  height: 0;
+  z-index: 6;
+}
+
+.stick {
+  position: fixed;
+  left: calc(1.6rem + var(--safe-l));
+  bottom: calc(1.6rem + var(--safe-b));
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(27, 33, 80, 0.15) 30%, rgba(27, 33, 80, 0.5) 100%);
+  border: 2px solid rgba(255, 246, 232, 0.45);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+
+.stick-knob {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #fffdf7 0%, var(--paper) 45%, #f1d9bd 100%);
+  box-shadow: 0 4px 12px rgba(14, 18, 51, 0.45);
+  pointer-events: none;
+}
+
+.touch-buttons {
+  position: fixed;
+  right: calc(1.2rem + var(--safe-r));
+  bottom: calc(1.4rem + var(--safe-b));
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas:
+    'build build'
+    'jump action';
+  align-items: end;
+  justify-items: end;
+  gap: 0.7rem;
+}
+
+.touch-buttons button {
+  font: inherit;
+  color: var(--paper);
+  border: 2px solid rgba(255, 246, 232, 0.4);
+  touch-action: none;
+}
+
+.touch-build {
+  grid-area: build;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  background: var(--dusk);
+  font-weight: 700;
+}
+
+.touch-build.is-on {
+  background: var(--moss);
+  color: var(--night-line);
+  border-color: var(--paper);
+}
+
+.touch-jump {
+  grid-area: jump;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--dusk);
+  display: grid;
+  place-items: center;
+}
+
+.touch-jump svg {
+  width: 28px;
+  height: 28px;
+  fill: var(--paper);
+}
+
+.touch-action {
+  grid-area: action;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: rgba(27, 33, 80, 0.4);
+  font-size: 1rem;
+  font-weight: 800;
+  opacity: 0.55;
+  transition: transform 140ms ease-out, background-color 140ms ease-out, opacity 140ms ease-out;
+}
+
+.touch-action.is-ready {
+  background: radial-gradient(circle at 40% 32%, #ffc08a 0%, var(--lantern) 55%, var(--lantern-deep) 100%);
+  color: var(--night-line);
+  border-color: var(--paper);
+  box-shadow: 0 0 0 6px rgba(255, 155, 82, 0.25), 0 6px 16px rgba(14, 18, 51, 0.45);
+  opacity: 1;
+  transform: scale(1.04);
+}
+
+.touch-action:active,
+.touch-jump:active,
+.touch-build:active {
+  transform: scale(0.94);
+}
+
+@keyframes prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes hint-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-prompt,
+  .hud-toast,
+  .controls-hint {
+    animation: none;
+  }
+  .touch-action {
+    transition: none;
+  }
+}

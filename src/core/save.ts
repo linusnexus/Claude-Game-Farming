@@ -6,6 +6,7 @@ import type { SimSummary } from './sim/context';
 import { SAVE_VERSION, type GameState, type StoryPhase } from './types';
 import { generateWorld } from './worldgen';
 import { ensurePlaza } from './village';
+import { normalizePlayer } from './player';
 
 export type SaveErrorKind = 'corrupt' | 'invalid' | 'future';
 
@@ -71,6 +72,8 @@ const MIGRATIONS: Record<number, (raw: Raw) => Raw> = {
   },
   // 1 → 2: Dorfplatz (wird nach dem Normalisieren angelegt, braucht die Karte)
   1: (raw) => ({ ...raw, version: 2 }),
+  // 2 → 3: eigene Spielfigur (wird nach dem Normalisieren auf den Dorfplatz gestellt)
+  2: (raw) => ({ ...raw, version: 3 }),
 };
 
 /** Bringt einen geparsten Stand (beliebiger alter Version) auf SAVE_VERSION. */
@@ -88,6 +91,7 @@ export function migrate(input: unknown): GameState {
   }
   const state = normalize(raw);
   if (from < 2) ensurePlaza(state, generateWorld(state.seed));
+  state.player = normalizePlayer(state, raw.player);
   return state;
 }
 

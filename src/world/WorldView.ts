@@ -27,8 +27,16 @@ import { BuildingLayer } from './buildings/BuildingLayer';
 import { VillagerLayer } from './characters/VillagerLayer';
 import { Bridge } from './terrain/Bridge';
 import { Castle } from './scenery/Castle';
+import { InputSource, type InputState } from './input/InputState';
+import { FollowCamera } from './camera/FollowCamera';
+import { PlayerController } from './player/PlayerController';
+import { PlayerAvatar } from './player/PlayerAvatar';
+import { VillageGround } from './player/collision';
+import { findInteraction, nearbyInteractions, performInteraction, type Interaction } from './interact/Interactions';
 
 export type ViewMode = 'play' | 'intro' | 'backdrop';
+/** wer die Kamera führt: die Spielfigur (Third-Person) oder die freie Übersichts-Kamera (Dev, Bildschirmfotos) */
+export type ControlMode = 'player' | 'free';
 
 export interface DevOverrides {
   /** feste Uhrzeit (Stunde mit Nachkommastellen) – nur Anzeige */
@@ -42,6 +50,20 @@ export interface DevOverrides {
 export interface WorldViewOptions {
   quality: Quality;
   dev?: DevOverrides;
+  control?: ControlMode;
+}
+
+export interface PlayerInfo {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  speed: number;
+  control: ControlMode;
+  camera: 'follow' | 'build';
+  /** Kamera-Abstand zum Blickpunkt */
+  cameraDistance: number;
+  prompt: string | null;
 }
 
 export interface SelectHit {
@@ -72,11 +94,17 @@ export interface ViewInfo {
   bridge: 'broken' | 'repaired' | null;
   /** das Schloss auf dem Bergkamm: Hofmitte und Höhe der Turmspitze (Welteinheiten) */
   castle: { x: number; y: number; z: number; top: number } | null;
+  player: PlayerInfo;
 }
 
 /** Spielzeit gilt als ruhig, wenn sie alle 250 ms fortgeschrieben wird */
 const TICK_MS = 250;
 const READY_FRAMES = 3;
+/** so oft wird die Umgebung der Figur nach Zielen für die Aktionstaste abgesucht */
+const SCAN_EVERY = 0.12;
+/** Ausholen bis zum Treffer (Fällen, Abbauen) */
+const HIT_DELAY = 0.42;
+const STILL: InputState = { move: { x: 0, y: 0 }, run: false, jump: false, look: { x: 0, y: 0 }, zoom: 0, action: false, build: false };
 
 export class WorldView {
   readonly renderer: WebGLRenderer;
@@ -85,6 +113,12 @@ export class WorldView {
   readonly env: Environment;
   readonly cam: CameraController;
   readonly game: Game;
+  /** Tastatur, Maus und Touch der Spielfigur (der Joystick der Oberfläche schreibt hier hinein) */
+  readonly input = new InputSource();
+  readonly ground: VillageGround;
+  readonly player: PlayerController;
+  readonly follow: FollowCamera;
+  control: ControlMode;
   quality: Quality;
   mode: ViewMode = 'play';
   ready = false;
@@ -108,7 +142,7 @@ export class WorldView {
   private bridge: Bridge | null = null;
   private castle: Castle | null = null;
   /** Spielstand hat sich geändert: beim nächsten Bild nachziehen */
-  private dirty = { trees: false, rocks: false, details: false, paint: false, buildings: false, villagers: false };
+  private dirty = { trees: false, rocks: false, details: false, paint: false, buildings: false, villagers: false, ground: false };
   private readonly unsubscribe: () => void;
   private post: PostFX | null = null;
   private raf = 0;
@@ -121,6 +155,14 @@ export class WorldView {
   private readonly readyListeners = new Set<() => void>();
   private readonly resizeObserver: ResizeObserver | null = null;
   private orbit = 0;
+  private readonly avatar: PlayerAvatar;
+  private interaction: Interaction | null = null;
+  private scan = 0;
+  private pendingHit: { it: Interaction; t: number } | null = null;
+  private groundKey = '';
+  private readonly promptListeners = new Set<(it: Interaction | null) => void>();
+  private readonly feedbackListeners = new Set<(text: string) => void>();
+  private readonly cameraModeListeners = new Set<(mode: 'follow' | 'build') => void>();
 
   constructor(canvas: HTMLCanvasElement, game: Game, opts: WorldViewOptions) {
     this.canvas = canvas;
@@ -154,27 +196,42 @@ export class WorldView {
       pitch: 0.62,
       groundHeight: (x, z) => worldHeight(x, z, seed),
     });
-    this.cam.attach(canvas);
+
+    // Spielfigur: Boden mit Hindernissen, Steuerung, Modell, Verfolger-Kamera
+    this.ground = new VillageGround(game);
+    this.groundKey = this.groundState();
+    const ps = game.state.player;
+    this.player = new PlayerController(this.ground, ps);
+    this.follow = new FollowCamera(this.camera, {
+      groundHeight: (x, z) => this.ground.heightAt(x, z),
+      yaw: ps.heading + Math.PI,
+      pitch: 0.3,
+      distance: 6.5,
+    });
+    this.avatar = new PlayerAvatar(this.env, ps.appearance, QUALITY[this.quality].shadows > 0);
+    this.scene.add(this.avatar.mesh);
+    this.control = opts.control ?? (game.readOnly ? 'free' : 'player');
+    this.applyControl();
 
     this.unsubscribe = game.events.on((e) => {
       switch (e.type) {
         case 'treeAdded':
         case 'treeRemoved':
-          this.dirty.trees = this.dirty.details = true;
+          this.dirty.trees = this.dirty.details = this.dirty.ground = true;
           this.villagers?.markDirty(false);
           break;
         case 'treeChanged':
           this.dirty.trees = true;
           break;
         case 'rockRemoved':
-          this.dirty.rocks = this.dirty.details = true;
+          this.dirty.rocks = this.dirty.details = this.dirty.ground = true;
           this.villagers?.markDirty(false);
           break;
         case 'buildingPlaced':
         case 'buildingChanged':
         case 'buildingRemoved':
           // Bäume auch: die Dorflinde wächst mit dem Platz
-          this.dirty.paint = this.dirty.details = this.dirty.buildings = this.dirty.trees = true;
+          this.dirty.paint = this.dirty.details = this.dirty.buildings = this.dirty.trees = this.dirty.ground = true;
           this.villagers?.markDirty(true);
           break;
         case 'villagerArrived':
@@ -217,6 +274,39 @@ export class WorldView {
   setMode(m: ViewMode): void {
     this.mode = m;
     this.cam.limits = m === 'play';
+    this.applyControl();
+  }
+
+  /** Third-Person (Figur) oder freie Kamera; außerhalb des Spielmodus führt immer die freie Kamera */
+  setControl(c: ControlMode): void {
+    if (c === this.control) return;
+    this.control = c;
+    if (c === 'free') {
+      // freie Kamera dort übernehmen, wo die Verfolger-Kamera gerade steht
+      const off = this.camera.position.clone().sub(this.follow.pivot);
+      const d = Math.max(4, off.length());
+      this.cam.jumpTo(this.follow.pivot.clone(), d, Math.atan2(off.x, off.z), Math.asin(Math.max(-1, Math.min(1, off.y / d))));
+    }
+    this.applyControl();
+  }
+
+  /** Ziel der Aktionstaste hat sich geändert (null = nichts in Reichweite) */
+  onPrompt(cb: (it: Interaction | null) => void): () => void {
+    this.promptListeners.add(cb);
+    cb(this.interaction);
+    return () => this.promptListeners.delete(cb);
+  }
+
+  /** Third-Person oder Bau-Übersicht gewechselt */
+  onCameraMode(cb: (mode: 'follow' | 'build') => void): () => void {
+    this.cameraModeListeners.add(cb);
+    return () => this.cameraModeListeners.delete(cb);
+  }
+
+  /** kurze Rückmeldung, wenn eine Aktion nicht geht („Der Baum ist noch zu jung.“) */
+  onFeedback(cb: (text: string) => void): () => void {
+    this.feedbackListeners.add(cb);
+    return () => this.feedbackListeners.delete(cb);
   }
 
   /** Kamera sanft auf eine Kachel ausrichten */
@@ -255,6 +345,17 @@ export class WorldView {
       villagers: this.villagers?.visibleCount ?? 0,
       bridge: this.bridge ? (this.bridge.repaired ? 'repaired' : 'broken') : null,
       castle: this.castle ? { x: this.castle.site.x, y: this.castle.site.y, z: this.castle.site.z, top: this.castle.site.y + this.castle.height } : null,
+      player: {
+        x: this.player.position.x,
+        y: this.player.position.y,
+        z: this.player.position.z,
+        heading: this.player.heading,
+        speed: this.player.speed,
+        control: this.control,
+        camera: this.follow.mode,
+        cameraDistance: this.camera.position.distanceTo(this.follow.pivot),
+        prompt: this.interaction?.label ?? null,
+      },
     };
   }
 
@@ -263,6 +364,9 @@ export class WorldView {
     this.unsubscribe();
     this.resizeObserver?.disconnect();
     this.cam.detach();
+    this.input.detach();
+    this.scene.remove(this.avatar.mesh);
+    this.avatar.dispose();
     this.disposeQualityDependent();
     this.sky.dispose();
     this.paint.dispose();
@@ -279,6 +383,7 @@ export class WorldView {
     this.renderer.setPixelRatio(Math.min(dpr, s.dpr));
     const light = this.env.sunLight;
     light.castShadow = s.shadows > 0;
+    this.avatar.mesh.castShadow = s.shadows > 0;
     this.renderer.shadowMap.enabled = s.shadows > 0;
     if (s.shadows > 0) {
       light.shadow.mapSize.set(s.shadows, s.shadows);
@@ -402,7 +507,95 @@ export class WorldView {
       d.villagers = false;
     }
     this.bridge?.sync(this.bridgeRepaired());
+    // Boden der Figur: nach Bauen, Fällen, Abbauen, Freischalten und Brücken-Reparatur neu einlesen
+    const key = this.groundState();
+    if (d.ground || key !== this.groundKey) {
+      this.ground.refresh();
+      this.groundKey = key;
+      d.ground = false;
+      // steckt die Figur jetzt fest (Gebäude auf ihrem Platz), an den nächsten freien Platz
+      const p = this.player.position;
+      this.player.moveTo(p.x, p.z);
+      this.scan = 0;
+    }
   }
+
+  private groundState(): string {
+    return `${this.game.state.regions.length}|${this.bridgeRepaired() ? 1 : 0}`;
+  }
+
+  /** Eingaben an Figur oder freie Kamera hängen */
+  private applyControl(): void {
+    const player = this.mode === 'play' && this.control === 'player';
+    if (player) {
+      this.cam.detach();
+      this.input.attach(this.canvas);
+    } else {
+      this.input.detach();
+      this.cam.attach(this.canvas);
+      if (this.camera.near !== 0.5) {
+        this.camera.near = 0.5;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+    this.avatar.mesh.visible = this.mode === 'play';
+    this.resize();
+  }
+
+  /** Figur bewegen, Kamera nachführen, Ziel der Aktionstaste suchen, Aktion auslösen */
+  private updatePlayer(dt: number): void {
+    const input = this.input.poll();
+    if (input.build) {
+      this.follow.setMode(this.follow.mode === 'build' ? 'follow' : 'build');
+      for (const cb of this.cameraModeListeners) cb(this.follow.mode);
+    }
+    const building = this.follow.mode === 'build';
+    const pl = this.player;
+    pl.update(dt, building ? STILL : input, this.follow.yaw);
+    this.follow.update(dt, pl.position, input, this.solid, { heading: pl.heading, moving: pl.speed > 0.3 });
+    this.avatar.update(dt, pl, building ? Infinity : this.camera.position.distanceTo(this.follow.pivot));
+    const ps = this.game.state.player;
+    ps.x = pl.position.x;
+    ps.z = pl.position.z;
+    ps.heading = pl.heading;
+
+    this.scan -= dt;
+    if (this.scan <= 0) {
+      this.scan = SCAN_EVERY;
+      const it = building ? null : findInteraction(nearbyInteractions(this.game, pl.position.x, pl.position.z), { x: pl.position.x, z: pl.position.z, heading: pl.heading });
+      const was = this.interaction;
+      if (it?.kind !== was?.kind || it?.id !== was?.id || it?.label !== was?.label) {
+        this.interaction = it;
+        for (const cb of this.promptListeners) cb(it);
+      }
+    }
+    if (input.action && this.interaction && !this.pendingHit && !building && !this.game.readOnly) {
+      const it = this.interaction;
+      // zum Ziel drehen, ausholen, beim Treffer ausführen
+      pl.heading = Math.atan2(it.pos.x - pl.position.x, it.pos.z - pl.position.z);
+      if (it.kind === 'tree' || it.kind === 'rock') {
+        this.avatar.playSwing();
+        this.pendingHit = { it, t: HIT_DELAY };
+      } else this.act(it);
+    }
+    if (this.pendingHit) {
+      this.pendingHit.t -= dt;
+      if (this.pendingHit.t <= 0) {
+        const it = this.pendingHit.it;
+        this.pendingHit = null;
+        this.act(it);
+      }
+    }
+  }
+
+  private act(it: Interaction): void {
+    const r = performInteraction(this.game, it);
+    if (r && !r.ok) for (const cb of this.feedbackListeners) cb(r.reason);
+    this.scan = 0;
+  }
+
+  private readonly solid = (from: Vector3, to: Vector3): number =>
+    Math.min(this.buildings?.obstruction(from, to) ?? Infinity, this.ground.cameraHit(from, to));
 
   private bridgeRepaired(): boolean {
     return (this.game.state.flags.bridge ?? 0) > 0;
@@ -413,8 +606,9 @@ export class WorldView {
     const h = Math.max(1, this.canvas.clientHeight || this.canvas.height);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    // Hochformat (Handy): etwas weiteres Sichtfeld
-    this.camera.fov = w < h ? 58 : 45;
+    // Hochformat (Handy): etwas weiteres Sichtfeld; hinter der Figur etwas weiter als in der Übersicht
+    const third = this.mode === 'play' && this.control === 'player';
+    this.camera.fov = w < h ? (third ? 64 : 58) : third ? 52 : 45;
     this.camera.updateProjectionMatrix();
     this.post?.setSize(w, h);
   }
@@ -445,12 +639,20 @@ export class WorldView {
     this.buildings?.update(dt, this.camera.position);
     this.villagers?.update(dt, this.clock, this.camera.position);
     this.castle?.update(dt, this.clock);
-    if (this.mode === 'backdrop' && !this.cam.isFlying) {
-      this.orbit += dt * 0.03;
-      this.cam.rotateBy(dt * 0.03, 0);
+    if (this.mode === 'play' && this.control === 'player') {
+      this.updatePlayer(dt);
+      // Schatten um die Figur und ein Stück in Blickrichtung
+      const f = this.follow.forward();
+      const size = this.follow.mode === 'build' ? 110 : 56;
+      this.env.aimShadow(this.player.position.clone().addScaledVector(f, size * 0.3), size);
+    } else {
+      if (this.mode === 'backdrop' && !this.cam.isFlying) {
+        this.orbit += dt * 0.03;
+        this.cam.rotateBy(dt * 0.03, 0);
+      }
+      this.cam.update(dt);
+      this.env.aimShadow(this.cam.target, clamp(this.cam.distance * 0.95, 32, 130));
     }
-    this.cam.update(dt);
-    this.env.aimShadow(this.cam.target, clamp(this.cam.distance * 0.95, 32, 130));
     this.sky.update(this.env, this.camera.position, this.clock.dayFraction);
     if (this.post) {
       // nachts etwas mehr Belichtung, damit das Dorf erkennbar bleibt

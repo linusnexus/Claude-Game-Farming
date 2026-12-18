@@ -8,7 +8,7 @@ import { Group, Ray, Sphere, Vector3, type Bone, type ShaderMaterial, type Skinn
 import type { Game } from '../../core/game';
 import type { Clock } from '../../core/clock';
 import type { Appearance, Building, Villager } from '../../core/types';
-import { GRID, HALF, TILE, inGrid, tileCenter, worldHeight, worldToTile } from '../../core/worldgen';
+import { GRID, TILE, inGrid, tileCenter, worldToTile } from '../../core/worldgen';
 import { footprint } from '../../core/placement';
 import { hash2 } from '../../core/rng';
 import { BUILDINGS } from '../../data/buildings';
@@ -16,7 +16,8 @@ import { createToonMaterial, type EnvLike } from '../materials/toon';
 import type { QualitySettings } from '../quality';
 import { buildingPlacement, type BuildingPlacement } from '../buildings/BuildingLayer';
 import { bridgeDeck, deckHeightAt, type BridgeDeck } from '../terrain/Bridge';
-import { boneMap, buildCharacter, buildCharacterGeometry, expressionFor, type BoneName, type Expression } from './CharacterFactory';
+import { HeightField } from '../terrain/HeightField';
+import { CHARACTER_SCALE, boneMap, buildCharacter, buildCharacterGeometry, expressionFor, type BoneName, type Expression } from './CharacterFactory';
 import { findPath, nearestPassable, type Tile } from '../../core/pathfinding';
 import { buildCostGrid, goalFor, phaseAt, villagerOffset, type Goal } from './routine';
 
@@ -39,34 +40,6 @@ const TEND_JOBS = new Set(['field', 'chicken_coop', 'cow_barn', 'sheep_pen', 'be
 const GOLDEN = 2.39996;
 
 /** Geländehöhe aus einem 1-Einheiten-Raster über dem Tal (bilinear), außerhalb direkt */
-class HeightField {
-  private readonly n = GRID * TILE + 1;
-  private readonly min = -HALF * TILE;
-  private readonly h: Float32Array;
-  private readonly seed: number;
-
-  constructor(seed: number) {
-    this.seed = seed;
-    const n = this.n;
-    this.h = new Float32Array(n * n);
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) this.h[r * n + c] = worldHeight(this.min + c, this.min + r, seed);
-  }
-
-  at(x: number, z: number): number {
-    const n = this.n;
-    const fx = x - this.min;
-    const fz = z - this.min;
-    if (!(fx >= 0 && fz >= 0 && fx < n - 1 && fz < n - 1)) return worldHeight(x, z, this.seed);
-    const c = Math.floor(fx);
-    const r = Math.floor(fz);
-    const tx = fx - c;
-    const tz = fz - r;
-    const k = r * n + c;
-    const h = this.h;
-    return (h[k] * (1 - tx) + h[k + 1] * tx) * (1 - tz) + (h[k + n] * (1 - tx) + h[k + n + 1] * tx) * tz;
-  }
-}
-
 interface Spot {
   pos: Vector3;
   /** Blickrichtung am Ziel (Gier-Winkel) */
@@ -273,8 +246,8 @@ export class VillagerLayer {
         [0.6, 0.45],
         [1.2, 0.34],
       ]) {
-        sphere.center.set(a.pos.x, a.pos.y + cy * a.height, a.pos.z);
-        sphere.radius = r * a.height;
+        sphere.center.set(a.pos.x, a.pos.y + cy * a.height * CHARACTER_SCALE, a.pos.z);
+        sphere.radius = r * a.height * CHARACTER_SCALE;
         if (!ray.intersectSphere(sphere, hit)) continue;
         const d = hit.distanceTo(ray.origin);
         if (d < bestD) {
@@ -298,6 +271,7 @@ export class VillagerLayer {
     const expr = expressionFor(v.mood);
     const lod = this.fixedLod ?? 0;
     const mesh = buildCharacter(v.appearance, { lod, expression: expr, material: this.material });
+    mesh.scale.setScalar(CHARACTER_SCALE);
     this.dress(mesh, v.id);
     const bones = boneMap(mesh);
     const a: Agent = {
@@ -638,7 +612,7 @@ export class VillagerLayer {
     a.walk += ((walking ? 1 : 0) - a.walk) * Math.min(1, dt * 5);
     const w = a.walk;
     // Schrittlänge etwa eine Körpergröße
-    a.phase += ((Math.PI * 2 * Math.max(a.speed, walking ? 0.6 : 0)) / (1.05 * a.height)) * dt;
+    a.phase += ((Math.PI * 2 * Math.max(a.speed, walking ? 0.6 : 0)) / (1.05 * a.height * CHARACTER_SCALE)) * dt;
     const sw = Math.sin(a.phase);
     const cw = Math.cos(a.phase);
     let legL = 0;

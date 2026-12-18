@@ -1,4 +1,5 @@
 // Neue Partie: Startdorf im Talgrund mit Opa Tomas, Mira und einem Nachbarn.
+import { DEFAULT_APPEARANCE, createPlayer } from './player';
 import { BUILDINGS, SKILL_IDS, START_REGION } from '../data';
 import { SAVE_VERSION, type GameState, type Rot, type SkillId } from './types';
 import { generateWorld, initialRocks, initialTrees, type WorldMap } from './worldgen';
@@ -125,6 +126,7 @@ export function newGame(opts: NewGameOptions): GameState {
     chronicle: [],
     flags: {},
     arrivalTimer: 180,
+    player: { x: 0, z: 0, heading: 0, place: null, appearance: { ...DEFAULT_APPEARANCE } },
   };
 
   for (const t of initialTrees(map))
@@ -132,6 +134,7 @@ export function newGame(opts: NewGameOptions): GameState {
   for (const r of initialRocks(map)) state.rocks.push({ id: state.nextId++, i: r.i, j: r.j, size: r.size });
 
   placeStartBuildings(state, map);
+  state.player = createPlayer(state);
   const field = state.buildings.find((b) => b.type === 'field');
   if (field) {
     field.crop = { id: 'wheat', growth: 1 };

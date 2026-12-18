@@ -14,7 +14,7 @@ import {
   ShaderMaterial,
   Vector3,
   type BufferGeometry,
-  type Ray,
+  Ray,
 } from 'three';
 import type { Game } from '../../core/game';
 import { footprint } from '../../core/placement';
@@ -294,6 +294,10 @@ export class BuildingLayer {
   }
 
   /** Gebäude unter dem Strahl (nächster Treffer), sonst null */
+  private readonly tmpRay = new Ray();
+  private readonly tmpDir = new Vector3();
+  private readonly tmpHit = new Vector3();
+
   pick(ray: Ray): number | null {
     let best = Infinity;
     let id: number | null = null;
@@ -307,6 +311,25 @@ export class BuildingLayer {
       }
     }
     return id;
+  }
+
+  /**
+   * Abstand von `from` bis zur ersten Gebäude-Hülle auf dem Weg nach `to` (Infinity = frei) – für die Kamera.
+   * Begehbares (Platz, Wege), Felder und kleine Deko zählen nicht, ebenso eine Hülle, in der `from` selbst steht.
+   */
+  obstruction(from: Vector3, to: Vector3): number {
+    const len = from.distanceTo(to);
+    if (len === 0) return Infinity;
+    const ray = this.tmpRay.set(from, this.tmpDir.subVectors(to, from).divideScalar(len));
+    let best = Infinity;
+    for (const e of this.entries.values()) {
+      const def = BUILDINGS[e.type];
+      if (!def || def.walkable || e.type === 'field' || e.type === 'path_dirt' || e.type === 'path_stone' || def.category === 'decoration') continue;
+      if (e.box.containsPoint(from) || !ray.intersectBox(e.box, this.tmpHit)) continue;
+      const d = this.tmpHit.distanceTo(from);
+      if (d < len && d < best) best = d;
+    }
+    return best;
   }
 
   /** Jedes Bild: Flügel drehen; alle halbe Sekunde Felder und Detailstufe prüfen */

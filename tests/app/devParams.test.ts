@@ -24,6 +24,13 @@ describe('Entwickler-Parameter in der Adresse', () => {
     expect(readDevParams('?dev=welt').dev).toBe(false);
   });
 
+  it('cam=free startet mit der freien Kamera statt hinter der Figur (nur mit dev=1)', () => {
+    expect(readDevParams('?dev=1&cam=free').control).toBe('free');
+    expect(readDevParams('?dev=1').control).toBeUndefined();
+    expect(readDevParams('?cam=free').control).toBeUndefined();
+    expect(readDevParams('?dev=1&cam=drone').control).toBeUndefined();
+  });
+
   it('ignoriert ungültige Werte', () => {
     const p = readDevParams('?dev=1&hour=abc&season=7&quality=mega&weather=hagel');
     expect(p.weather).toBeUndefined();

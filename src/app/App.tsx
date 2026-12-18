@@ -6,6 +6,8 @@ import { newGame } from '../core/newgame';
 import { catchUp, deserialize } from '../core/save';
 import { LOCAL_SAVE_KEY, LocalSaveStore, browserStorage } from '../services/saveStores';
 import { WorldView } from '../world/WorldView';
+import { TouchControls } from './hud/TouchControls';
+import { ActionPrompt } from './hud/ActionPrompt';
 import { detectQuality } from '../world/quality';
 import { readDevParams } from './devParams';
 import { buildShowcase } from './devShowcase';
@@ -44,6 +46,11 @@ export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [world, setWorld] = useState<WorldView | null>(null);
+  const [prompt, setPrompt] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; n: number } | null>(null);
+  const [building, setBuilding] = useState(false);
+  const [touch] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -63,10 +70,16 @@ export function App() {
         view = new WorldView(canvas, game, {
           quality: params.quality ?? detectQuality(),
           dev: { hour: params.hour, season: params.season, weather: params.weather },
+          control: params.control,
         });
         const v = view;
         v.onReady(() => setReady(true));
+        v.onPrompt((it) => setPrompt(it?.label ?? null));
+        let n = 0;
+        v.onFeedback((text) => setFeedback({ text, n: ++n }));
+        v.onCameraMode((m) => setBuilding(m === 'build'));
         v.start();
+        setWorld(v);
         if (params.dev) {
           window.__wolkental = {
             get ready() {
@@ -91,6 +104,12 @@ export function App() {
   return (
     <>
       <canvas ref={canvasRef} className="world-canvas" />
+      {ready && world && world.control === 'player' && !world.game.readOnly && (
+        <>
+          <ActionPrompt label={building ? null : prompt} feedback={feedback} touch={touch} />
+          {touch && <TouchControls input={world.input} verb={building || !prompt ? null : prompt.split(' · ')[0]} building={building} />}
+        </>
+      )}
       {!ready && !error && (
         <div className="boot-screen">
           <h1>{T.appName}</h1>

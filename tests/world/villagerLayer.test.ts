@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Box3, Ray, Vector3 } from 'three';
 import { Game } from '../../src/core/game';
 import { newGame } from '../../src/core/newgame';
 import { EPOCH, clockAt, type Clock } from '../../src/core/clock';
@@ -105,10 +105,21 @@ describe('Bewohner in der Welt', () => {
     run(layer, at(10), camera, 0.5);
     const p = layer.positionOf(farmer.id)!;
     const eye = new Vector3(p.x + 6, p.y + 4, p.z + 6);
-    const chest = new Vector3(p.x, p.y + 0.8, p.z);
+    const chest = new Vector3(p.x, p.y + 0.55, p.z);
     expect(layer.pick(new Ray(eye, chest.clone().sub(eye).normalize()))).toBe(farmer.id);
-    const away = new Vector3(p.x + 3, p.y + 0.8, p.z - 3);
+    const away = new Vector3(p.x + 3, p.y + 0.55, p.z - 3);
     expect(layer.pick(new Ray(eye, away.sub(eye).normalize()))).toBeNull();
+  });
+
+  it('Bewohner sind kleiner als die Häuser: etwa 1,1 Einheiten groß', () => {
+    const { layer, farmer, camera } = setup();
+    run(layer, at(10), camera, 0.3);
+    const mesh = layer.meshOf(farmer.id)!;
+    mesh.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(mesh, true);
+    const h = (box.max.y - box.min.y) / Math.min(1.3, Math.max(0.7, farmer.appearance.height || 1));
+    expect(h).toBeGreaterThan(1.0);
+    expect(h).toBeLessThan(1.2);
   });
 
   it('neue Bewohner kommen dazu, ferne werden ausgeblendet', () => {

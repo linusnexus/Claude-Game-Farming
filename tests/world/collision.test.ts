@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { Game } from '../../src/core/game';
+import { newGame } from '../../src/core/newgame';
+import { GRID, TileKind, tileCenter, worldHeight } from '../../src/core/worldgen';
+import { BUILDINGS } from '../../src/data/buildings';
+import { footprint, regionUnlockedAt } from '../../src/core/placement';
+import { PLOT, plazaObstacles, tierFor } from '../../src/world/buildings/BuildingFactory';
+import { buildingBase, buildingPlacement } from '../../src/world/buildings/BuildingLayer';
+import { treePlacement } from '../../src/world/vegetation/Forest';
+import { bridgeDeck } from '../../src/world/terrain/Bridge';
+import { PLAYER_RADIUS, VillageGround, freeSpotNear, moveWithCollision } from '../../src/world/player/collision';
+
+const T0 = Date.UTC(2026, 5, 1, 12, 0, 0);
+
+function setup(seed = 42) {
+  const game = new Game(newGame({ playerName: 'Lina', villageName: 'Sonnental', seed, now: T0 }));
+  return { game, ground: new VillageGround(game) };
+}
+
+function firstTile(game: Game, kind: TileKind): [number, number] {
+  for (let k = 0; k < GRID * GRID; k++) if (game.map.tiles[k] === kind) return tileCenter(k % GRID, Math.floor(k / GRID));
+  throw new Error(`keine Kachel ${kind}`);
+}
+
+describe('Kollision der Spielfigur', () => {
+  it('Wasser, Klippen, Gebäude, Felsen und Baumstämme sind nicht begehbar, freie Wiese schon', () => {
+    const { game, ground } = setup();
+    const [wx, wz] = firstTile(game, TileKind.Water);
+    expect(ground.blocked(wx, wz, PLAYER_RADIUS)).toBe(true);
+    const [cx, cz] = firstTile(game, TileKind.Cliff);
+    expect(ground.blocked(cx, cz, PLAYER_RADIUS)).toBe(true);
+    const house = game.state.buildings.find((b) => b.type === 'house')!;
+    const hp = buildingPlacement(house, game.state.seed);
+    expect(ground.blocked(hp.x, hp.z, PLAYER_RADIUS)).toBe(true);
+    const rock = game.state.rocks[0];
+    const [rx, rz] = tileCenter(rock.i, rock.j);
+    expect(ground.blocked(rx, rz, PLAYER_RADIUS)).toBe(true);
+    // ein Baum im freigeschalteten Talgrund
+    const tree = game.state.trees.find((t) => regionUnlockedAt(game.state, game.map, t.i, t.j))!;
+    const tp = treePlacement(tree, game.state.seed);
+    expect(ground.blocked(tp.x, tp.z, PLAYER_RADIUS)).toBe(true);
+    // neben dem Stamm (gleiche Kachel) darf man gehen
+    expect(ground.blocked(tp.x + 0.75, tp.z, 0.2) && ground.blocked(tp.x - 0.75, tp.z, 0.2)).toBe(false);
+    // die Figur steht zu Beginn frei
+    const p = game.state.player;
+    expect(ground.blocked(p.x, p.z, PLAYER_RADIUS)).toBe(false);
+    // außerhalb des Tals und im Nebel gesperrter Regionen geht es (noch) nicht weiter
+    expect(ground.blocked(200, 0, PLAYER_RADIUS)).toBe(true);
+    const locked = game.map.tiles.findIndex((kind, k) => kind === TileKind.Grass && !regionUnlockedAt(game.state, game.map, k % GRID, Math.floor(k / GRID)));
+    const [lx, lz] = tileCenter(locked % GRID, Math.floor(locked / GRID));
+    expect(ground.blocked(lx, lz, PLAYER_RADIUS)).toBe(true);
+  });
+
+  it('gleitet an einer Hauswand entlang statt stehen zu bleiben', () => {
+    const { game, ground } = setup();
+    const house = game.state.buildings.find((b) => b.type === 'house')!;
+    const [w, d] = footprint(BUILDINGS.house, house.rot);
+    const hp = buildingPlacement(house, game.state.seed);
+    // knapp südlich der Südkante, dann schräg nach Nordosten gegen die Wand
+    let pos = { x: hp.x, z: hp.z + (d * 2) / 2 + PLAYER_RADIUS + 0.05 };
+    pos = freeSpotNear(ground, pos, PLAYER_RADIUS);
+    const next = moveWithCollision(ground, pos, { x: 0.4, z: -0.4 }, PLAYER_RADIUS);
+    expect(next.x).toBeGreaterThan(pos.x + 0.3);
+    expect(next.z).toBeGreaterThan(hp.z + (d * 2) / 2 - 0.4);
+    expect(ground.blocked(next.x, next.z, PLAYER_RADIUS)).toBe(false);
+    // ein langer Schritt geradewegs in das Haus endet davor, nicht darin oder dahinter
+    const into = moveWithCollision(ground, pos, { x: 0, z: -(d * 2) - 4 }, PLAYER_RADIUS);
+    expect(into.z).toBeGreaterThan(hp.z);
+    expect(w).toBeGreaterThan(0);
+  });
+
+  it('die Höhe folgt dem Gelände, auf dem Dorfplatz dem Pflaster', () => {
+    const { game, ground } = setup();
+    const p = game.state.player;
+    const plaza = game.state.buildings.find((b) => b.type === 'plaza')!;
+    expect(ground.heightAt(p.x, p.z)).toBeCloseTo(buildingBase(plaza, game.state.seed) + PLOT, 1);
+    const [gx, gz] = firstTile(game, TileKind.Grass);
+    expect(Math.abs(ground.heightAt(gx + 0.3, gz - 0.2) - worldHeight(gx + 0.3, gz - 0.2, game.state.seed))).toBeLessThan(0.05);
+    expect(ground.onPath(p.x, p.z)).toBe(true);
+  });
+
+  it('die alte Brücke trägt erst nach der Reparatur', () => {
+    const { game, ground } = setup();
+    const deck = bridgeDeck(game.map);
+    const mx = (deck.x0 + deck.x1) / 2;
+    expect(ground.blocked(mx, deck.z, PLAYER_RADIUS)).toBe(true);
+    game.state.flags.bridge = 1;
+    ground.refresh();
+    expect(ground.blocked(mx, deck.z, PLAYER_RADIUS)).toBe(false);
+    expect(ground.heightAt(mx, deck.z)).toBeCloseTo(deck.y(mx), 5);
+  });
+
+  it('freeSpotNear schiebt eine eingebaute Figur an den nächsten freien Platz', () => {
+    const { game, ground } = setup();
+    const house = game.state.buildings.find((b) => b.type === 'house')!;
+    const hp = buildingPlacement(house, game.state.seed);
+    const out = freeSpotNear(ground, { x: hp.x, z: hp.z }, PLAYER_RADIUS);
+    expect(ground.blocked(out.x, out.z, PLAYER_RADIUS)).toBe(false);
+    expect(Math.hypot(out.x - hp.x, out.z - hp.z)).toBeLessThan(4);
+    // freie Figuren bleiben, wo sie sind
+    const p = game.state.player;
+    expect(freeSpotNear(ground, p, PLAYER_RADIUS)).toEqual({ x: p.x, z: p.z });
+    // nach dem Bauen auf ihrem Platz wird sie hinausgeschoben
+    game.state.buildings.push({ ...house, id: 9999, i: Math.floor(p.x / 2 + 32) - 1, j: Math.floor(p.z / 2 + 32) - 1 });
+    ground.refresh();
+    expect(ground.blocked(p.x, p.z, PLAYER_RADIUS)).toBe(true);
+    const moved = freeSpotNear(ground, p, PLAYER_RADIUS);
+    expect(ground.blocked(moved.x, moved.z, PLAYER_RADIUS)).toBe(false);
+  });
+});
+
+describe('Dorfplatz und Kamera-Hindernisse', () => {
+  it('Laternen, Anschlagbrett und Kübel auf dem Platz sind fest, das Pflaster dazwischen frei', () => {
+    const { game, ground } = setup();
+    const plaza = game.state.buildings.find((b) => b.type === 'plaza')!;
+    const p = buildingPlacement(plaza, game.state.seed);
+    const world = (lx: number, lz: number) => ({
+      x: p.x + lx * Math.cos(p.rot) + lz * Math.sin(p.rot),
+      z: p.z - lx * Math.sin(p.rot) + lz * Math.cos(p.rot),
+    });
+    for (const o of plazaObstacles(tierFor(plaza.level))) {
+      const w = world(o.x, o.z);
+      expect(ground.blocked(w.x, w.z, 0.1), `Hindernis bei ${o.x}, ${o.z}`).toBe(true);
+    }
+    const board = world(-2.15, -2.15);
+    expect(ground.blocked(board.x, board.z, PLAYER_RADIUS)).toBe(true);
+    const free = world(0, 2.2);
+    expect(ground.blocked(free.x, free.z, PLAYER_RADIUS)).toBe(false);
+  });
+
+  it('Baumstämme und die Linde halten die Kamera auf, darüber ist frei', () => {
+    const { game, ground } = setup();
+    const tree = game.state.trees[0];
+    const tp = treePlacement(tree, game.state.seed);
+    const y = worldHeight(tp.x, tp.z, game.state.seed);
+    const from = new Vector3(tp.x - 4, y + 1.5, tp.z);
+    const hit = ground.cameraHit(from, new Vector3(tp.x + 4, y + 1.5, tp.z));
+    expect(hit).toBeGreaterThan(3);
+    expect(hit).toBeLessThan(4);
+    expect(ground.cameraHit(new Vector3(tp.x - 4, y + 12, tp.z), new Vector3(tp.x + 4, y + 12, tp.z))).toBe(Infinity);
+    const plaza = game.state.buildings.find((b) => b.type === 'plaza')!;
+    const pp = buildingPlacement(plaza, game.state.seed);
+    const linden = ground.cameraHit(new Vector3(pp.x, pp.y + 2, pp.z + 6), new Vector3(pp.x, pp.y + 2, pp.z - 6));
+    expect(linden).toBeLessThan(6);
+    expect(linden).toBeGreaterThan(4.5);
+  });
+});

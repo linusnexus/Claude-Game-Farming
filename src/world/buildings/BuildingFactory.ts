@@ -1809,6 +1809,28 @@ function flowerTub(c: Ctx, x: number, z: number, r = 0.3): void {
   flowerPatch(c, x, z, r * 0.85, lod === 1 ? 0 : 7, PLOT + 0.3);
 }
 
+/**
+ * Feste Dinge auf dem Dorfplatz als Kreise im Platz-Koordinatensystem (Mitte = 0, vor der Drehung) – dieselben
+ * Stellen wie in `plaza()`: Laternen, Anschlagbrett, Kübel, Bank, Fass und Kiste, Brunnen. Für die Kollision der Figur.
+ */
+export function plazaObstacles(tier: number): { x: number; z: number; r: number }[] {
+  const out: { x: number; z: number; r: number }[] = [];
+  const corner = 2.62;
+  const lanterns: [number, number][] = tier >= 2 ? [[1, -1], [-1, 1], [-1, -1], [1, 1]] : [[1, -1], [-1, 1]];
+  for (const [sx, sz] of lanterns) out.push({ x: sx * corner, z: sz * corner, r: 0.14 });
+  // Anschlagbrett quer zur Diagonale: zwei Pfosten und die Tafel dazwischen
+  const along = (x: number, z: number, rot: number, offs: number[], r: number) => {
+    for (const o of offs) out.push({ x: x + Math.cos(rot) * o, z: z - Math.sin(rot) * o, r });
+  };
+  along(-2.15, -2.15, yawZ(1, 1), [-0.56, 0, 0.56], 0.2);
+  out.push({ x: 2.05, z: -2.15, r: 0.3 });
+  if (tier >= 3) out.push({ x: -2.15, z: 2.05, r: 0.26 });
+  if (tier >= 1) along(-2.0, 2.0, yawZ(1, -1), [-0.42, 0.42], 0.3);
+  if (tier >= 3) out.push({ x: 2.55, z: 1.75, r: 0.28 }, { x: 1.8, z: 2.6, r: 0.3 });
+  if (tier >= 5) out.push({ x: 2.1, z: 2.1, r: 0.47 });
+  return out;
+}
+
 function plaza(c: Ctx): void {
   const { k, rand, tier, lod } = c;
   const half = c.W / 2 - 0.08;

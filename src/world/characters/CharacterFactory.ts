@@ -17,6 +17,9 @@ import {
 import type { Appearance } from '../../core/types';
 import { clamp, hashString, lerp, mulberry32, smoothstep } from '../../core/rng';
 
+/** Maßstab der Figuren in der Welt: Modelle sind ≈ 1,45 hoch gebaut, draußen ≈ 1,1 – deutlich kleiner als die Häuser */
+export const CHARACTER_SCALE = 0.75;
+
 export const BONE_NAMES = ['root', 'hips', 'spine', 'head', 'armL', 'armR', 'legL', 'legR'] as const;
 export type BoneName = (typeof BONE_NAMES)[number];
 const B: Record<BoneName, number> = { root: 0, hips: 1, spine: 2, head: 3, armL: 4, armR: 5, legL: 6, legR: 7 };

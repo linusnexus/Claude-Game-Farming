@@ -79,7 +79,7 @@ export const SEASON_NAMES = ['Frühling', 'Sommer', 'Herbst', 'Winter'] as const
 // ——— Spielzustand ———
 
 /** Version des Spielstand-Formats (Migrationen in save.ts) */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface TreeEntity {
   id: number;
@@ -209,6 +209,18 @@ export interface GameState {
   chronicle: ChronicleEntry[];
   flags: Record<string, number>;
   arrivalTimer: number;
+  /** die eigene Spielfigur */
+  player: PlayerState;
+}
+
+/** Spielfigur: Position (x, z), Blickrichtung (vorwärts = (sin, cos)), Ort und Aussehen */
+export interface PlayerState {
+  x: number;
+  z: number;
+  heading: number;
+  /** null = draußen, sonst im Gebäude mit dieser Id */
+  place: { building: number } | null;
+  appearance: Appearance;
 }
 
 /** Wirkungen (Forschung u. a.) */
