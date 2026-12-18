@@ -1,7 +1,8 @@
 // Gelände des Tals (fein aufgelöst) mit prozeduraler Färbung: Gras, Erde, Wege, Fels, Moos, Sand, Schnee.
 // Dieselbe Färbung (GROUND_LIB) nutzt der Gebirgsring, damit am Übergang keine Naht sichtbar ist.
-import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, type Texture } from 'three';
-import { HALF, TILE, worldHeight } from '../../core/worldgen';
+import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector4, type Texture } from 'three';
+import { HALF, TILE, castlePlace, worldHeight } from '../../core/worldgen';
+import { CASTLE_FLAT } from '../../core/castlePlace';
 import { ENV_PARS, TOON_LIB, envUniforms, type EnvLike } from '../materials/toon';
 
 /** Halbe Kantenlänge des fein aufgelösten Geländes (Welteinheiten) */
@@ -121,6 +122,8 @@ vec3 meadowGreen(vec2 xz) {
 
 /** Bodenfärbung (Albedo, linear) – gemeinsam für Tal und Gebirge */
 export const GROUND_LIB = /* glsl */ `
+// Burgwiese um das Schloss: Mitte (x, z), Radius der flachen Wiese, Breite des Übergangs
+uniform vec4 uCastle;
 ${PAINT_LIB}
 ${MEADOW_LIB}
 
@@ -157,6 +160,9 @@ vec3 groundAlbedo(vec3 wp, vec3 n, out float rockOut) {
 
   float outside = smoothstep(6.0, 30.0, max(abs(xz.x), abs(xz.y)) - 62.0);
   float alpine = smoothstep(45.0, 115.0, hgt + (mid - 0.5) * 30.0) * outside;
+  // Burgwiese: sattes Wiesengrün mitten im Gebirge, zum Hang hin ausgefranst
+  float castleMeadow = 1.0 - smoothstep(uCastle.z, uCastle.z + uCastle.w, distance(xz, uCastle.xy) + (mid - 0.5) * 22.0 + (fine - 0.5) * 6.0);
+  alpine *= 1.0 - castleMeadow;
 
   // Gras: kräftiges, aber natürliches Grün mit sanften Farbwechseln (dieselbe Farbe wie die Grashalme)
   vec3 g = meadowGreen(xz);
@@ -195,7 +201,7 @@ vec3 groundAlbedo(vec3 wp, vec3 n, out float rockOut) {
   float stoneAmt = smoothstep(0.3, 0.7, paint.b + (nz2.r - 0.5) * 0.5);
   vec3 stoneCol = mix(RGB(122, 114, 106), RGB(160, 150, 138), nz2.g) * (0.9 + 0.14 * fine);
   col = mix(col, stoneCol, stoneAmt);
-  float flowerAmt = paint.a * (1.0 - rock) * (1.0 - pathAmt) * (1.0 - paint.g) * (1.0 - uSnow) * (1.0 - uAutumn * 0.7) * (0.55 + uSpring * 0.6);
+  float flowerAmt = max(paint.a, castleMeadow * 0.6) * (1.0 - rock) * (1.0 - pathAmt) * (1.0 - paint.g) * (1.0 - uSnow) * (1.0 - uAutumn * 0.7) * (0.55 + uSpring * 0.6);
   // Blumenwiesen: in der Ferne ein zarter Farbschimmer, nah einzelne Blüten
   col = mix(col, mix(RGB(255, 190, 214), RGB(255, 236, 140), nz2.r), flowerAmt * smoothstep(0.55, 0.9, nz3.b) * 0.16);
   vec4 fl = meadowFlowers(xz, flowerAmt, camDist);
@@ -206,7 +212,7 @@ vec3 groundAlbedo(vec3 wp, vec3 n, out float rockOut) {
 
   // Schnee: oberhalb der Schneegrenze und im Winter überall auf flachem Boden
   float snowLine = uSnowLine + (mid - 0.5) * 70.0;
-  float high = smoothstep(snowLine, snowLine + 40.0, hgt);
+  float high = smoothstep(snowLine, snowLine + 40.0, hgt) * (1.0 - castleMeadow);
   float snowAmt = max(high, uSnow * (1.0 - pathAmt * 0.4));
   // hoch oben hält sich Schnee auch an steileren Flanken
   float hold = smoothstep(0.28, 0.62, n.y + (fine - 0.5) * 0.25 + smoothstep(snowLine, snowLine + 160.0, hgt) * 0.4 + (nz2.r - 0.5) * 0.3);
@@ -270,11 +276,14 @@ void main() {
 }
 `;
 
-export function createGroundMaterial(env: EnvLike, paint: Texture | null): ShaderMaterial {
+/** Boden-Material; `seed` bestimmt, wo die Burgwiese liegt */
+export function createGroundMaterial(env: EnvLike, paint: Texture | null, seed: number): ShaderMaterial {
+  const castle = castlePlace(seed);
   return new ShaderMaterial({
     uniforms: envUniforms(env, {
       uPaint: { value: paint },
       uPaintOn: { value: paint ? 1 : 0 },
+      uCastle: { value: new Vector4(castle.x, castle.z, CASTLE_FLAT + 2, 34) },
     }),
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -288,7 +297,7 @@ export class Terrain {
   readonly material: ShaderMaterial;
 
   constructor(env: EnvLike, seed: number, paint: Texture, step: number) {
-    this.material = createGroundMaterial(env, paint);
+    this.material = createGroundMaterial(env, paint, seed);
     this.mesh = new Mesh(buildTerrainGeometry(seed, step), this.material);
     this.mesh.name = 'terrain';
     this.mesh.receiveShadow = true;

@@ -7,6 +7,7 @@ import type { GameState, TreeEntity } from '../../core/types';
 import { plazaOf } from '../../core/village';
 import { PLAZA_SOIL, PLOT, tierFor } from '../buildings/BuildingFactory';
 import { buildingPlacement } from '../buildings/BuildingLayer';
+import { castleCovers, castleSite } from '../scenery/Castle';
 import { clamp, hash2, lerp, mulberry32, smoothstep } from '../../core/rng';
 import {
   CLOUD_LEVEL,
@@ -133,7 +134,8 @@ function forestMask(x: number, z: number, h: number, ny: number, noise: NoiseSam
  * Deko-Bäume an den Hängen: ein Polargitter um das Tal wird nach Waldanteil gewichtet (nahe Hänge dichter),
  * dann werden `count` Bäume anteilig darin verstreut. Deterministisch je Seed.
  */
-export function placeSlopeTrees(seed: number, count: number): SlopeTree[] {
+/** `blocked(x, z, Bodenhöhe)`: hier wächst kein Hangwald (etwa im Hof und im Burgfelsen des Schlosses) */
+export function placeSlopeTrees(seed: number, count: number, blocked?: (x: number, z: number, y: number) => boolean): SlopeTree[] {
   if (count <= 0) return [];
   const noise = noiseSampler();
   const cells: { r: number; dr: number; a0: number; a1: number; w: number }[] = [];
@@ -179,6 +181,7 @@ export function placeSlopeTrees(seed: number, count: number): SlopeTree[] {
       if (!slopeSpotFree(x, z)) continue;
       const h = worldHeight(x, z, seed);
       if (h < CLOUD_LEVEL + 8) continue;
+      if (blocked?.(x, z, h)) continue;
       if (z < -60) {
         const ri = riverInfo(x, z, seed);
         if (ri.d < ri.w + 2.5) continue;
@@ -225,12 +228,16 @@ export class Forest {
   private picks: PickVolume[] = [];
   private lastSpring = -1;
   private lastAutumn = -1;
+  /** Hier wächst kein Hangwald: Hof und Burgfelsen des Schlosses */
+  readonly slopeBlocked: (x: number, z: number) => boolean;
 
   constructor(env: EnvLike, game: Game, quality: QualitySettings) {
     this.env = env;
     this.game = game;
     this.lod = quality.treeLod;
     this.group.name = 'forest';
+    const site = castleSite(game.map);
+    this.slopeBlocked = (x, z) => castleCovers(site, x, z);
     for (const sp of TREE_SPECIES) this.mats.set(sp, createTreeMaterials(env, sp));
     this.buildSlopes(quality.farTrees);
     this.sync();
@@ -413,7 +420,7 @@ export class Forest {
   }
 
   private buildSlopes(count: number): void {
-    const trees = placeSlopeTrees(this.game.state.seed, count);
+    const trees = placeSlopeTrees(this.game.state.seed, count, this.slopeBlocked);
     const groups = new Map<string, SlopeTree[]>();
     for (const t of trees) {
       const key = `slope:${t.species}:${t.variant}`;

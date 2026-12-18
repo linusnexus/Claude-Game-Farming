@@ -119,7 +119,8 @@ vec3 applyAtmosphere(vec3 col, vec3 wp) {
 }
 `;
 
-export type WindKind = 'none' | 'tree' | 'grass';
+/** Wind: Bäume biegen sich, Gras wiegt sich, Fahnen flattern (Attribut aFlag: x = Anteil zur Spitze, y = Ausschlag) */
+export type WindKind = 'none' | 'tree' | 'grass' | 'flag';
 
 export interface ToonOptions {
   vertexColors?: boolean;
@@ -157,6 +158,9 @@ varying float vWindTip;
 #ifdef FLAT_ATTR
   attribute float aFlat;
   varying float vFlat;
+#endif
+#ifdef WIND_FLAG
+  attribute vec2 aFlag;
 #endif
 
 void main() {
@@ -202,6 +206,14 @@ void main() {
       transformed.y -= dot(w, w) * 0.5;
       vWindTip = tip;
     #endif
+  #endif
+
+  #ifdef WIND_FLAG
+    // Wellen laufen vom Mast zur Spitze, quer zur Fahnenfläche
+    float wave = sin(uTime * 4.6 - aFlag.x * 7.0 + transformed.y * 0.35 + dot(transformed.xz, vec2(0.037, 0.029)));
+    wave += 0.35 * sin(uTime * 9.1 - aFlag.x * 13.0);
+    transformed += objectNormal * wave * aFlag.x * aFlag.y * (0.55 + 0.45 * uWind);
+    vWindTip = aFlag.x;
   #endif
 
   #include <project_vertex>
@@ -293,6 +305,7 @@ export function createToonMaterial(env: EnvLike, opts: ToonOptions = {}): Shader
   const defines: Record<string, string> = {};
   if (opts.wind === 'tree') defines.WIND_TREE = '';
   if (opts.wind === 'grass') defines.WIND_GRASS = '';
+  if (opts.wind === 'flag') defines.WIND_FLAG = '';
   if (opts.snow) defines.SNOW = '';
   if (opts.flat) defines.FLAT_ATTR = '';
   if (opts.studio) defines.STUDIO = '';

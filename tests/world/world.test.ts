@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { clockAt, EPOCH } from '../../src/core/clock';
-import { generateWorld, tileCenter, worldHeight } from '../../src/core/worldgen';
+import { castlePlace, generateWorld, tileCenter, worldHeight } from '../../src/core/worldgen';
+import { CASTLE_FLAT } from '../../src/core/castlePlace';
 import { newGame } from '../../src/core/newgame';
 import { QUALITY, detectQuality, parseQuality } from '../../src/world/quality';
 import { Environment } from '../../src/world/env/Environment';
 import { CameraController } from '../../src/world/camera/CameraController';
 import { GroundPaint } from '../../src/world/terrain/GroundPaint';
-import { TERRAIN_HALF, buildTerrainGeometry } from '../../src/world/terrain/Terrain';
-import { MOUNTAIN_INNER, buildMountainGeometry } from '../../src/world/terrain/Mountains';
+import { TERRAIN_HALF, Terrain, buildTerrainGeometry } from '../../src/world/terrain/Terrain';
+import { MOUNTAIN_INNER, Mountains, buildMountainGeometry } from '../../src/world/terrain/Mountains';
 
 const DEG = Math.PI / 180;
 
@@ -235,6 +236,19 @@ describe('Gelände und Gebirge', () => {
       if (abz * acx - abx * acz > 0) faceUp++;
     }
     expect(faceUp).toBe(tris);
+  });
+
+  it('Tal und Gebirge kennen die Burgwiese: dort grünt es statt Almfarbe und Schnee', () => {
+    const env = new Environment();
+    const place = castlePlace(7);
+    const paint = new GroundPaint();
+    for (const mat of [new Mountains(env, 7, 64).material, new Terrain(env, 7, paint.texture, 8).material]) {
+      const u = mat.uniforms.uCastle.value;
+      expect([u.x, u.y]).toEqual([place.x, place.z]);
+      expect(u.z).toBeGreaterThanOrEqual(CASTLE_FLAT);
+      expect(u.w).toBeGreaterThan(10);
+      expect(mat.fragmentShader).toContain('uCastle');
+    }
   });
 
   it('der Gebirgsring beginnt am Talrand und liegt unter dem Tal-Gelände', () => {

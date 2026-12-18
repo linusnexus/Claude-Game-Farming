@@ -26,6 +26,7 @@ import { GroundDetails } from './vegetation/GroundDetails';
 import { BuildingLayer } from './buildings/BuildingLayer';
 import { VillagerLayer } from './characters/VillagerLayer';
 import { Bridge } from './terrain/Bridge';
+import { Castle } from './scenery/Castle';
 
 export type ViewMode = 'play' | 'intro' | 'backdrop';
 
@@ -69,6 +70,8 @@ export interface ViewInfo {
   villagers: number;
   /** alte Brücke: 'broken' vor, 'repaired' nach der Reparatur */
   bridge: 'broken' | 'repaired' | null;
+  /** das Schloss auf dem Bergkamm: Hofmitte und Höhe der Turmspitze (Welteinheiten) */
+  castle: { x: number; y: number; z: number; top: number } | null;
 }
 
 /** Spielzeit gilt als ruhig, wenn sie alle 250 ms fortgeschrieben wird */
@@ -103,6 +106,7 @@ export class WorldView {
   private buildings: BuildingLayer | null = null;
   private villagers: VillagerLayer | null = null;
   private bridge: Bridge | null = null;
+  private castle: Castle | null = null;
   /** Spielstand hat sich geändert: beim nächsten Bild nachziehen */
   private dirty = { trees: false, rocks: false, details: false, paint: false, buildings: false, villagers: false };
   private readonly unsubscribe: () => void;
@@ -250,6 +254,7 @@ export class WorldView {
       buildings: this.buildings?.buildingCount ?? 0,
       villagers: this.villagers?.visibleCount ?? 0,
       bridge: this.bridge ? (this.bridge.repaired ? 'repaired' : 'broken') : null,
+      castle: this.castle ? { x: this.castle.site.x, y: this.castle.site.y, z: this.castle.site.z, top: this.castle.site.y + this.castle.height } : null,
     };
   }
 
@@ -320,7 +325,8 @@ export class WorldView {
     this.villagers = new VillagerLayer(this.env, this.game, this.buildings, s);
     this.bridge = new Bridge(this.env, map, s);
     this.bridge.sync(this.bridgeRepaired());
-    this.scene.add(this.villagers.group, this.bridge.group);
+    this.castle = new Castle(this.env, s, map);
+    this.scene.add(this.villagers.group, this.bridge.group, this.castle.group);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality);
   }
 
@@ -342,7 +348,7 @@ export class WorldView {
       this.scene.remove(f.group);
       f.dispose();
     }
-    for (const part of [this.forest, this.details, this.boulders, this.buildings, this.villagers, this.bridge]) {
+    for (const part of [this.forest, this.details, this.boulders, this.buildings, this.villagers, this.bridge, this.castle]) {
       if (!part) continue;
       this.scene.remove(part.group);
       part.dispose();
@@ -358,6 +364,7 @@ export class WorldView {
     this.buildings = null;
     this.villagers = null;
     this.bridge = null;
+    this.castle = null;
     this.water = null;
     this.falls = [];
     this.post?.dispose();
@@ -437,6 +444,7 @@ export class WorldView {
     this.forest?.update();
     this.buildings?.update(dt, this.camera.position);
     this.villagers?.update(dt, this.clock, this.camera.position);
+    this.castle?.update(dt, this.clock);
     if (this.mode === 'backdrop' && !this.cam.isFlying) {
       this.orbit += dt * 0.03;
       this.cam.rotateBy(dt * 0.03, 0);

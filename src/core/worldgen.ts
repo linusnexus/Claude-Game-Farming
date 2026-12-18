@@ -1,6 +1,7 @@
-// Weltgenerierung: Höhenfunktion (Tal → Vorberge → Gebirge, Südkante ins Wolkenmeer, Nachbar-Terrassen),
+// Weltgenerierung: Höhenfunktion (Tal → Vorberge → Gebirge, Südkante ins Wolkenmeer, Nachbar-Terrassen, Burgberg),
 // Fluss, See, Kachelarten, Startbäume und Felsen.
 import { REGIONS, regionAt } from '../data/regions';
+import { castlePlateau, findCastlePlace, type CastlePlace } from './castlePlace';
 import { clamp, createNoise2D, fbm, hash2, lerp, ridged, smoothstep } from './rng';
 
 export const GRID = 64;
@@ -17,6 +18,8 @@ export const SEA_LEVEL = -70;
 export const CLOUD_LEVEL = -28;
 const ABYSS_FLOOR = -92;
 const TERRACE_BLEND = 16;
+/** Startkachel des Spielers: Mitte des Dorfs */
+const START = { i: 19, j: 29 } as const;
 
 export interface NeighborSite {
   x: number;
@@ -256,7 +259,31 @@ export function valleyEdgeDistance(x: number, z: number): number {
 }
 
 /** Kontinuierliche Geländehöhe an jeder Weltposition (Tal, Vorberge, Gebirge). */
+const castleCache = new Map<number, CastlePlace>();
+
+/** Wo das Schloss steht (fest je Seed): auf dem Bergkamm nördlich des Tals, vom Dorf aus sichtbar */
+export function castlePlace(seed: number): CastlePlace {
+  let p = castleCache.get(seed);
+  if (!p) {
+    const [sx, sz] = tileCenter(START.i, START.j);
+    p = findCastlePlace(
+      (x, z) => naturalHeight(x, z, seed),
+      { x: sx, y: naturalHeight(sx, sz, seed) + 1.6, z: sz },
+      HALF * TILE + 8,
+      NEIGHBOR_SITES.map((n) => ({ x: n.x, z: n.z, r: n.radius + TERRACE_BLEND })),
+    );
+    castleCache.set(seed, p);
+  }
+  return p;
+}
+
+/** Geländehöhe der Welt: die natürliche Höhe, auf dem Bergkamm im Norden zum Burgberg geformt */
 export function worldHeight(x: number, z: number, seed: number): number {
+  return castlePlateau(castlePlace(seed), x, z, naturalHeight(x, z, seed));
+}
+
+/** Geländehöhe ohne Burgberg */
+export function naturalHeight(x: number, z: number, seed: number): number {
   const n = createNoise2D(seed);
   const n2 = createNoise2D(seed + 1);
   // sanfter Talboden
@@ -418,7 +445,7 @@ export function generateWorld(seed: number): WorldMap {
       bottom: WATER_LEVEL,
       width: 4.2,
     },
-    start: { i: 19, j: 29 },
+    start: { ...START },
     southFall: southFallOf(riverPath(seed)),
   };
   mapCache.set(seed, map);

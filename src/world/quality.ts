@@ -30,6 +30,8 @@ export interface QualitySettings {
   waterDetail: number;
   /** Detailstufe der Bäume im Tal (0 = Blattbüschel mit Blattkarten, 1 = sparsame Fernform) */
   treeLod: 0 | 1;
+  /** Detailstufe des Schlosses am Horizont (0 = voll, 1 = mittel, 2 = Fernform) */
+  castleLod: 0 | 1 | 2;
 }
 
 export const QUALITY: Record<Quality, QualitySettings> = {
@@ -47,6 +49,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     clouds: 10,
     waterDetail: 0.4,
     treeLod: 1,
+    castleLod: 2,
   },
   medium: {
     dpr: 1.5,
@@ -62,6 +65,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     clouds: 16,
     waterDetail: 0.7,
     treeLod: 0,
+    castleLod: 2,
   },
   high: {
     dpr: 2,
@@ -77,6 +81,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     clouds: 22,
     waterDetail: 1,
     treeLod: 0,
+    castleLod: 1,
   },
   ultra: {
     dpr: 2.5,
@@ -92,6 +97,7 @@ export const QUALITY: Record<Quality, QualitySettings> = {
     clouds: 30,
     waterDetail: 1.3,
     treeLod: 0,
+    castleLod: 1,
   },
 };
 

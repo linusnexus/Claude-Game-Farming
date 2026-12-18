@@ -119,6 +119,34 @@ const CASES = [
       return out;
     },
   },
+  {
+    // Das gigantische Schloss auf dem Burgberg im Norden, mit leuchtenden Fenstern am Abend
+    name: 'castle-dusk',
+    query: 'dev=1&skipIntro=1&quality=high&weather=clear&hour=19.5',
+    context: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+    settle: 3000,
+    setup: () => {
+      const w = window.__wolkental;
+      const k = w.info().castle;
+      const cam = w.view.cam;
+      const eye = cam.target.clone();
+      cam.limits = false;
+      cam.jumpTo(cam.target.clone().set(k.x, k.y + 60, k.z), 240, Math.atan2(eye.x - k.x, eye.z - k.z) - 0.3, 0.12);
+    },
+    verify: () => {
+      const w = window.__wolkental;
+      const k = w.info().castle;
+      const out = [];
+      if (!k) return ['Schloss fehlt'];
+      if (!(k.top - k.y > 140)) out.push(`Schloss nur ${(k.top - k.y).toFixed(0)} u hoch`);
+      const mesh = w.view.scene.getObjectByName('castle');
+      if (!mesh || !mesh.visible) out.push('Schloss nicht in der Szene');
+      // Burgwiese: flach unter dem Hof
+      const g = w.view.cam.groundHeight(k.x + 40, k.z);
+      if (Math.abs(g - (k.y - 0.5)) > 0.3) out.push(`Burgwiese nicht flach (${g.toFixed(1)} statt ${(k.y - 0.5).toFixed(1)})`);
+      return out;
+    },
+  },
 ];
 
 function log(...a) {

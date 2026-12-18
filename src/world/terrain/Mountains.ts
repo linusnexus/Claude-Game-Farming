@@ -62,7 +62,7 @@ export class Mountains {
   readonly material: ShaderMaterial;
 
   constructor(env: EnvLike, seed: number, segments: number) {
-    this.material = createGroundMaterial(env, null);
+    this.material = createGroundMaterial(env, null, seed);
     this.material.polygonOffset = true;
     this.material.polygonOffsetFactor = 1;
     this.material.polygonOffsetUnits = 4;

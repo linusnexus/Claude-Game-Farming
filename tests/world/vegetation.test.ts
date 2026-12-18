@@ -13,6 +13,7 @@ import {
   tileCenter,
   worldHeight,
   worldToTile,
+  generateWorld,
 } from '../../src/core/worldgen';
 import { buildOccupancy } from '../../src/core/placement';
 import { QUALITY } from '../../src/world/quality';
@@ -22,6 +23,7 @@ import { BUSH_KINDS, TREE_SPECIES, TREE_STYLE, buildBush, buildTree, seasonLeafC
 import { Forest, placeSlopeTrees, plazaLinden, treePlacement } from '../../src/world/vegetation/Forest';
 import { PLAZA_SOIL, PLOT } from '../../src/world/buildings/BuildingFactory';
 import { buildingPlacement } from '../../src/world/buildings/BuildingLayer';
+import { castleCovers, castleSite } from '../../src/world/scenery/Castle';
 import { Grass, placeGrass } from '../../src/world/vegetation/Grass';
 import { FLOWER_FORMS, GroundDetails, placeGroundDetails } from '../../src/world/vegetation/GroundDetails';
 import { Boulders, rockPlacement } from '../../src/world/terrain/Boulders';
@@ -281,6 +283,27 @@ describe('Wald', () => {
       expect(TREE_SPECIES).toContain(t.species);
     }
     expect(placeSlopeTrees(SEED, 500)).toEqual(placeSlopeTrees(SEED, 500));
+  });
+
+  it('am Schloss auf dem Burgberg wächst kein Hangwald im Hof und auf der Burgwiese', () => {
+    const game = freshGame();
+    const site = castleSite(game.map);
+    // ohne Aussparung stünden auf manchen Burgwiesen Bäume (sonst prüft der Test nichts)
+    let wouldGrow = 0;
+    for (const seed of [4711, 42, 123]) {
+      const s = castleSite(generateWorld(seed));
+      const covered = (t: { x: number; z: number }) => castleCovers(s, t.x, t.z);
+      const all = placeSlopeTrees(seed, 9000);
+      wouldGrow += all.filter(covered).length;
+      const kept = placeSlopeTrees(seed, 9000, (x, z) => castleCovers(s, x, z));
+      expect(kept.length).toBeGreaterThan(all.length * 0.9);
+      expect(kept.filter(covered)).toHaveLength(0);
+    }
+    expect(wouldGrow).toBeGreaterThan(0);
+    const forest = new Forest(new Environment(), game, QUALITY.high);
+    expect(forest.slopeBlocked(site.x, site.z)).toBe(true);
+    expect(forest.slopeBlocked(site.x + 200, site.z)).toBe(false);
+    forest.dispose();
   });
 });
 
